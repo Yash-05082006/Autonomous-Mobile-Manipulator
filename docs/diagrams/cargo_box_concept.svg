@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 300" width="560" height="300">
+  <rect width="560" height="300" fill="#f8f9fa" stroke="#dee2e6" stroke-width="2"/>
+  <text x="280" y="26" font-family="Arial, sans-serif" font-size="15" font-weight="bold" text-anchor="middle" fill="#212529">Industrial Cargo Box Concept (Simplified Model)</text>
+
+  <!-- Main box body -->
+  <rect x="170" y="95" width="220" height="125" rx="6" fill="#00B8A9" stroke="#00796B" stroke-width="2.5"/>
+  <!-- Top lid -->
+  <rect x="166" y="85" width="228" height="22" rx="4" fill="#009E91" stroke="#00796B" stroke-width="2"/>
+  <!-- Subtle latch accents -->
+  <rect x="195" y="103" width="14" height="10" rx="1" fill="#B71C1C"/>
+  <rect x="351" y="103" width="14" height="10" rx="1" fill="#B71C1C"/>
+  <!-- White ID label -->
+  <rect x="242" y="135" width="76" height="44" rx="2" fill="#FFFFFF" stroke="#CFD8DC" stroke-width="1.5"/>
+  <text x="280" y="161" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#455A64">CARGO ID</text>
+
+  <!-- Gripper arrows (across 0.05 m width) -->
+  <line x1="110" y1="157" x2="162" y2="157" stroke="#212529" stroke-width="2.5"/>
+  <polygon points="165,157 155,152 155,162" fill="#212529"/>
+  <line x1="450" y1="157" x2="398" y2="157" stroke="#212529" stroke-width="2.5"/>
+  <polygon points="395,157 405,152 405,162" fill="#212529"/>
+  <text x="88" y="145" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">Gripper</text>
+  <text x="88" y="159" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">Jaw</text>
+  <text x="472" y="145" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">Gripper</text>
+  <text x="472" y="159" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">Jaw</text>
+
+  <!-- Dimensions -->
+  <text x="280" y="250" font-family="Arial, sans-serif" font-size="12" font-weight="bold" text-anchor="middle" fill="#212529">Dimensions: 0.08 m (L) x 0.05 m (W) x 0.05 m (H) | Mass: 0.05 kg</text>
+  <text x="280" y="270" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#495057">Primary Color: Turquoise Teal (#00B8A9) | Gripped across 0.05 m width</text>
+</svg>

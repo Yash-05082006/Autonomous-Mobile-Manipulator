@@ -1,0 +1,33 @@
+# Reference materials (university problem statement and external images)
+reference/
+
+# ROS 2 workspace build, install, and log directories
+ros2_ws/build/
+ros2_ws/install/
+ros2_ws/log/
+
+# Python caches and virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+
+# Logs, temporary files, and Windows metadata
+*.log
+*.tmp
+*.swp
+*~
+*:Zone.Identifier
+
+# Secrets and credentials
+.env
+*.pem
+*.key
+
+# IDE and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

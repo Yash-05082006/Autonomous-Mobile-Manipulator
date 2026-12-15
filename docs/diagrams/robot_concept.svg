@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 400" width="760" height="400">
+  <rect width="760" height="400" fill="#f8f9fa" stroke="#dee2e6" stroke-width="2"/>
+  <text x="380" y="28" font-family="Arial, sans-serif" font-size="16" font-weight="bold" text-anchor="middle" fill="#212529">Conceptual Robot Design (Side View - Not Implemented Model)</text>
+
+  <!-- Ground line -->
+  <line x1="60" y1="340" x2="700" y2="340" stroke="#495057" stroke-width="2"/>
+  <text x="640" y="358" font-family="Arial, sans-serif" font-size="11" fill="#495057">Ground (z = 0.00 m)</text>
+
+  <!-- Chassis -->
+  <rect x="160" y="230" width="260" height="75" rx="6" fill="#495057" stroke="#212529" stroke-width="2"/>
+  <rect x="165" y="236" width="250" height="8" fill="#ffc107"/>
+  <text x="290" y="272" font-family="Arial, sans-serif" font-size="13" font-weight="bold" text-anchor="middle" fill="#ffffff">Custom Chassis (0.42 x 0.32 x 0.12 m)</text>
+
+  <!-- IMU -->
+  <rect x="275" y="248" width="30" height="14" fill="#212529" stroke="#adb5bd" stroke-width="1"/>
+  <text x="290" y="295" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#f8f9fa">IMU (0.0, 0.0, 0.10)</text>
+
+  <!-- Wheels -->
+  <circle cx="205" cy="302" r="38" fill="#343a40" stroke="#212529" stroke-width="2"/>
+  <circle cx="205" cy="302" r="14" fill="#adb5bd"/>
+  <circle cx="375" cy="302" r="38" fill="#343a40" stroke="#212529" stroke-width="2"/>
+  <circle cx="375" cy="302" r="14" fill="#adb5bd"/>
+  <text x="290" y="362" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">4x Wheels (r = 0.06 m, wheelbase = 0.26 m, track = 0.36 m, clearance = 0.04 m)</text>
+
+  <!-- 2D LiDAR (front top) -->
+  <rect x="378" y="206" width="32" height="24" rx="3" fill="#212529" stroke="#000000" stroke-width="1.5"/>
+  <text x="475" y="218" font-family="Arial, sans-serif" font-size="11" fill="#212529">2D LiDAR (0.16, 0.0, 0.19)</text>
+  <line x1="410" y1="215" x2="468" y2="215" stroke="#6c757d" stroke-width="1"/>
+
+  <!-- Vertical Mounting Column & J1 Base Yaw -->
+  <rect x="285" y="142" width="46" height="88" fill="#ced4da" stroke="#495057" stroke-width="2"/>
+  <rect x="280" y="132" width="56" height="14" fill="#ffc107" stroke="#212529" stroke-width="1.5"/>
+  <text x="195" y="185" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">Vertical Mount</text>
+  <text x="195" y="199" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">(x = +0.08, h = 0.14 m)</text>
+  <text x="215" y="138" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">J1: Base Yaw (Z)</text>
+
+  <!-- RGB-D Camera on upper mount mast (0.12, 0.0, 0.42) -->
+  <rect x="318" y="76" width="10" height="56" fill="#6c757d" stroke="#212529" stroke-width="1"/>
+  <rect x="328" y="74" width="24" height="16" rx="2" fill="#212529" stroke="#000000" stroke-width="1.5"/>
+  <text x="195" y="78" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">RGB-D Camera (0.12, 0.0, 0.42)</text>
+  <text x="195" y="92" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#495057">(-12 deg pitch)</text>
+  <line x1="278" y1="82" x2="326" y2="82" stroke="#6c757d" stroke-width="1"/>
+
+  <!-- J2 Shoulder Pitch & Upper Arm -->
+  <line x1="308" y1="118" x2="418" y2="68" stroke="#adb5bd" stroke-width="18" stroke-linecap="round"/>
+  <line x1="308" y1="118" x2="418" y2="68" stroke="#495057" stroke-width="2"/>
+  <circle cx="308" cy="118" r="14" fill="#6c757d" stroke="#212529" stroke-width="2"/>
+  <text x="235" y="114" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">J2: Shoulder (z=0.34)</text>
+  <text x="366" y="74" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">0.22 m</text>
+
+  <!-- J3 Elbow Pitch & Forearm -->
+  <line x1="418" y1="68" x2="548" y2="95" stroke="#adb5bd" stroke-width="14" stroke-linecap="round"/>
+  <line x1="418" y1="68" x2="548" y2="95" stroke="#495057" stroke-width="2"/>
+  <circle cx="418" cy="68" r="12" fill="#6c757d" stroke="#212529" stroke-width="2"/>
+  <text x="425" y="48" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">J3: Elbow (Y)</text>
+  <text x="488" y="66" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">0.20 m</text>
+
+  <!-- J4 Wrist Pitch & Gripper -->
+  <circle cx="548" cy="95" r="10" fill="#6c757d" stroke="#212529" stroke-width="2"/>
+  <text x="560" y="75" font-family="Arial, sans-serif" font-size="11" text-anchor="middle" fill="#212529">J4: Wrist (Y)</text>
+
+  <!-- Two-finger parallel gripper -->
+  <rect x="558" y="85" width="18" height="20" fill="#343a40" stroke="#212529" stroke-width="1.5"/>
+  <rect x="576" y="78" width="38" height="7" fill="#495057" stroke="#212529" stroke-width="1.5"/>
+  <rect x="576" y="105" width="38" height="7" fill="#495057" stroke="#212529" stroke-width="1.5"/>
+  <text x="645" y="96" font-family="Arial, sans-serif" font-size="11" fill="#212529">2-Finger Gripper</text>
+  <text x="645" y="110" font-family="Arial, sans-serif" font-size="11" fill="#212529">(0.08 m max open)</text>
+</svg>

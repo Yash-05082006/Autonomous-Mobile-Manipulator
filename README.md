@@ -1,0 +1,35 @@
+# Autonomous Mobile Manipulator Using ROS 2
+
+End-term robotics project (`STET302` - IoT & Robotics, CO4) at Vijaybhoomi School of Science and Technology: design and simulation of a custom 4-wheel mobile manipulator that autonomously navigates an indoor warehouse, detects a turquoise teal industrial cargo box, picks it up, transports it to a drop-off station, places it, and returns home.
+
+## Technology Stack
+
+- **OS & Middleware**: Ubuntu 24.04.5 LTS (`noble`) on WSL2, ROS 2 Jazzy
+- **Simulation**: Gazebo Harmonic (`8.15.0`) via `ros_gz`
+- **Navigation & Mapping**: Nav2, SLAM Toolbox, AMCL
+- **Manipulation & Control**: MoveIt 2 (`OMPL`), `ros2_control`, `gz_ros2_control`
+- **Perception & Mission**: Python (`rclpy`, OpenCV, `cv_bridge`, `nav2_simple_commander`)
+- **Visualization**: RViz2
+
+## Project Structure
+
+```text
+Robotics/
+├── docs/
+│   ├── diagrams/                  # Conceptual SVG diagrams
+│   ├── PROJECT_REQUIREMENTS.md    # Mandatory course requirements
+│   ├── ROBOT_DESIGN.md            # Mechanical, cargo box, and warehouse specs
+│   ├── SYSTEM_ARCHITECTURE.md     # Packages, TF tree, interfaces, and mission
+│   ├── DEVELOPMENT_ROADMAP.md     # Phase-by-phase plan
+│   └── DEVELOPMENT_PROGRESS.md    # Verified progress log
+├── ros2_ws/
+│   └── src/                       # ROS 2 packages (Phases 3 to 10)
+├── .gitignore
+└── README.md
+```
+
+## Current Status
+
+- **Phase 0 (0A, 0B, 0C)**: Completed (environment audited, dependencies installed, functional tests passed).
+- **Phase 1 (Planning & Architecture)**: Pending review (specs, architecture, documentation, and Git foundation created).
+- **Phases 2 to 11**: Pending.

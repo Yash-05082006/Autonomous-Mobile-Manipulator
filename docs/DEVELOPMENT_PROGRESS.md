@@ -141,3 +141,19 @@
 | Issues and resolutions | Initial test read `/joint_states` before controller settle; `0.8 s` settle confirmed `1.1–1.8 mm` finger symmetry (`0.0724 m` opening > `0.05 m` box). Phase 7 Nav2 stopping error (`~0.193 m`) can leave the box out of arm reach; Phase 9 must implement RGB-D cargo box detection, base position/orientation alignment to manipulation distance, base stop, and reachability check before grasping |
 | Status | Completed |
 | Next step | Proceed to Phase 9 (Object Detection and Grasping) |
+
+---
+
+## Phase 9: Object Detection and Grasping
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 9: Object Detection and Grasping |
+| Objective | Implement OpenCV HSV + RGB-D 3D cargo box detection, closed-loop fine base alignment, and physical Gazebo pick-and-place |
+| Implementation | Created `robot_perception` (`box_detector_node.py`, `manipulation_manager.py`, `perception_params.yaml`, `perception.launch.py`) and added Gazebo contact friction (`mu1=1.5`, `mu2=1.5`) to `gripper_geometry.xacro` |
+| Engineering decisions | Closed-loop P-controller aligns `base_footprint` to `(0.45, 0.0) m` using live `/detected_box_pose` with LiDAR safety stop (`< 0.14 m`) and staleness timeout (`1.0 s`); gripper closes to `[0.008, 0.008] m` to generate real clamping force on the `0.050 m` box and verifies finger stall (`0.020..0.027 m`) after lifting |
+| Files created or updated | `ros2_ws/src/robot_perception/{package.xml,setup.py,setup.cfg,config/perception_params.yaml,launch/perception.launch.py,robot_perception/{__init__.py,box_detector_node.py,manipulation_manager.py}}`, `ros2_ws/src/robot_description/urdf/components/gripper_geometry.xacro`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`1.55s`); negative detection at Home (`False`); from Phase 7's `0.193 m` Nav2 stopping pose, RGB-D fine alignment detected `(0.632, 0.177, 0.375) m`, aligned base, picked & lifted `cargo_box` (`fingers=[0.0252, 0.0247]`, `z=0.649 m`); continuously drove `2.95 m` south to Drop-off `(1.853, -1.498)` holding `cargo_box` (`z=0.649 m`); LiDAR station alignment + `place_box()` placed `cargo_box` stably on Drop-off Station at `(2.315, -1.512, 0.375) m` |
+| Issues and resolutions | (1) Earlier isolated test scripts used `set_pose` before/after pick (causing apparent teleportation and dropping the un-teleported box) and open-loop driving under `< 1.0x` RTF (missing the Drop-off Station); (2) symmetric off-center grasp (`[0.0293, 0.0206]`) was rejected by per-finger bounds despite holding the box. Fixed by adding `align_to_station_lidar()`, validating total finger opening (`0.045..0.056 m`), and verifying full continuous IMU+odom transit to Drop-off without teleportation |
+| Status | Completed |
+| Next step | Proceed to Phase 10 (Complete Autonomous Workflow Integration and full end-to-end visual verification) |

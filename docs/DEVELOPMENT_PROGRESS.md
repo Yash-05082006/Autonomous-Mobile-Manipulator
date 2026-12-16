@@ -93,3 +93,19 @@
 | Issues and resolutions | Gazebo DART & `gz_ros2_control` `1.2.20` do not support URDF `<mimic>`; removed `<mimic>` and used 2-joint `JointTrajectoryController` |
 | Status | Completed |
 | Next step | Proceed to Phase 6 (Sensor Integration) |
+
+---
+
+## Phase 6: Sensor Integration
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 6: Sensor Integration |
+| Objective | Activate 2D LiDAR, RGB-D camera, and IMU in Gazebo Harmonic and bridge to ROS 2 Jazzy |
+| Implementation | Added `gz-sim-sensors-system` (`ogre2`) and `gz-sim-imu-system` to `warehouse.sdf`, Gazebo `<sensor>` blocks to `sensor_geometry.xacro`, and topic mappings to `bridge.yaml` |
+| Engineering decisions | Set 2D LiDAR to `240 deg` (`±2.0944 rad`, 360 samples) to avoid rear mast occlusion; set RGB-D to `640x480` at `8 Hz` without point-cloud bridging to keep CPU `llvmpipe` load low |
+| Files created or updated | `ros2_ws/src/robot_description/urdf/components/sensor_geometry.xacro`, `ros2_ws/src/robot_simulation/{worlds/warehouse.sdf,config/bridge.yaml}`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`0.69s`); `check_urdf` passed; `/scan` (`lidar_link`, `360` samples, `min=1.971 m`, `max=6.994 m`, `7.9 Hz`); `/camera/image_raw` & `/depth/image_raw` (`640x480`, `rgb8`/`32FC1`, `camera_depth_optical_frame`, `3.5-4.2 Hz`, `K[0]=554.3`); teal cargo box detected (`8538 px`, `mean_depth=0.321 m`); `/imu/data` (`imu_link`, `38.9 Hz`, `static_wz=0.0044 -> rot_max=0.6584 rad/s`) |
+| Issues and resolutions | CPU `llvmpipe` renders at ~`0.5-0.8x` real-time (effective camera `3.5-4.2 Hz`, LiDAR `7.9 Hz`); acceptable for Nav2 and OpenCV perception |
+| Status | Completed |
+| Next step | Proceed to Phase 7 (Autonomous Navigation using Nav2) |

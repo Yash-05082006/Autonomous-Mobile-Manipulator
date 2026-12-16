@@ -35,4 +35,5 @@ Robotics/
 - **Phase 2 (Robot Mechanical Design)**: Completed.
 - **Phase 3 (URDF/Xacro Robot Assembly & RViz2)**: Completed (`ros2 launch robot_description display.launch.py`).
 - **Phase 4 (Gazebo Simulation Environment)**: Completed (`ros2 launch robot_simulation simulation.launch.py`).
-- **Phases 5 to 11**: Pending.
+- **Phase 5 (Robot Movement and Controllers)**: Completed (`ros2 launch robot_simulation simulation.launch.py`).
+- **Phases 6 to 11**: Pending.

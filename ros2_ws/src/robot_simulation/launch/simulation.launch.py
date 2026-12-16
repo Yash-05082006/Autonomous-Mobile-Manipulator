@@ -6,8 +6,10 @@ from launch.actions import (
     AppendEnvironmentVariable,
     DeclareLaunchArgument,
     IncludeLaunchDescription,
+    RegisterEventHandler,
     TimerAction,
 )
+from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
@@ -17,6 +19,7 @@ from launch_ros.parameter_descriptions import ParameterValue
 def generate_launch_description():
     pkg_sim = get_package_share_directory('robot_simulation')
     pkg_desc = get_package_share_directory('robot_description')
+    pkg_ctrl = get_package_share_directory('robot_control')
     pkg_ros_gz = get_package_share_directory('ros_gz_sim')
 
     world_file = os.path.join(pkg_sim, 'worlds', 'warehouse.sdf')
@@ -69,24 +72,37 @@ def generate_launch_description():
         }],
     )
 
+    spawn_entity = Node(
+        package='ros_gz_sim',
+        executable='create',
+        output='screen',
+        arguments=[
+            '-world', 'warehouse',
+            '-topic', 'robot_description',
+            '-name', 'autonomous_mobile_manipulator',
+            '-x', '-2.5',
+            '-y', '0.0',
+            '-z', '0.0',
+            '-Y', '0.0',
+        ],
+    )
+
     spawn_robot = TimerAction(
         period=3.0,
-        actions=[
-            Node(
-                package='ros_gz_sim',
-                executable='create',
-                output='screen',
-                arguments=[
-                    '-world', 'warehouse',
-                    '-topic', 'robot_description',
-                    '-name', 'autonomous_mobile_manipulator',
-                    '-x', '-2.5',
-                    '-y', '0.0',
-                    '-z', '0.0',
-                    '-Y', '0.0',
-                ],
-            )
-        ],
+        actions=[spawn_entity],
+    )
+
+    controllers_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_ctrl, 'launch', 'controllers.launch.py')
+        )
+    )
+
+    start_controllers = RegisterEventHandler(
+        event_handler=OnProcessExit(
+            target_action=spawn_entity,
+            on_exit=[controllers_launch],
+        )
     )
 
     return LaunchDescription([
@@ -96,4 +112,5 @@ def generate_launch_description():
         robot_state_publisher,
         ros_gz_bridge,
         spawn_robot,
+        start_controllers,
     ])

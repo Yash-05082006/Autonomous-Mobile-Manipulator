@@ -76,13 +76,13 @@ flowchart TD
 | `/navigate_to_pose` | `nav2_msgs/action/NavigateToPose` | `bt_navigator` | `robot_mission` | Autonomous navigation goals |
 | `/detected_box_pose` | `geometry_msgs/msg/PoseStamped` | `robot_perception` | `robot_mission` | 3D target pose in `base_link` / `map` |
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller` | MoveIt 2 `move_group` | 4-DOF arm trajectory execution |
-| `/gripper_controller/gripper_cmd` | `control_msgs/action/GripperCommand` | `position_controllers/GripperActionController` | MoveIt 2 (`GripperCommand`) / `robot_mission` | Single-joint parallel gripper (`0.0` to `0.04 m`) with mimic right finger |
+| `/gripper_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller/JointTrajectoryController` | MoveIt 2 (`FollowJointTrajectory`) / `robot_mission` | Synchronized dual-finger parallel gripper (`0.0` to `0.04 m` per finger) |
 
 ## 5. Navigation, Perception, and Manipulation Strategy
 
 - **Navigation**: Offline SLAM Toolbox map in Phase 7, then `nav2_map_server` + `nav2_amcl` + Nav2 using polygonal footprint `0.48 x 0.46 m` (`[[0.24, 0.23], [0.24, -0.23], [-0.24, -0.23], [-0.24, 0.23]]`, circumscribed radius `0.332 m`).
 - **Perception**: OpenCV HSV segmentation tuned on simulated RGB images (no ML/OCR), largest-contour centroid, depth lookup from 1:1 aligned depth image (`camera_depth_optical_frame`, `+Z` forward, `+X` right, `+Y` down) + `camera_info`, transformed to `base_link` via `tf2_ros`.
-- **Manipulation & Grasp Verification**: MoveIt 2 `arm` group (4-DOF IK) + `position_controllers/GripperActionController` (`control_msgs/action/GripperCommand` on `/gripper_controller/gripper_cmd`, single actuated joint `0.0` to `0.04 m` with `mimic` right finger for `0.0` to `0.08 m` total opening). Mobile base remains stopped during manipulation. Real Gazebo friction (`mu = 1.2`) holds the box; grasp verification confirms finger stall around `~0.024 m` (not `0.0 m`) after lifting and checks box absence on the station before attaching in MoveIt planning scene.
+- **Manipulation & Grasp Verification**: MoveIt 2 `arm` group (4-DOF IK) + `joint_trajectory_controller/JointTrajectoryController` (`control_msgs/action/FollowJointTrajectory` on `/gripper_controller/follow_joint_trajectory`, commanding both `gripper_left_finger_joint` and `gripper_right_finger_joint` symmetrically from `0.0` to `0.04 m`, `0.0` to `0.08 m` total opening). Mobile base remains stopped during manipulation. Real Gazebo friction (`mu = 1.2`) holds the box; grasp verification confirms finger stall around `~0.024 m` (not `0.0 m`) after lifting and checks box absence on the station before attaching in MoveIt planning scene.
 
 ## 6. Autonomous Mission Flowchart
 

@@ -77,3 +77,19 @@
 | Issues and resolutions | `gz sdf -k warehouse.sdf` exited 255 because standalone `gz sdf` lacks `model://` URI callback (`gz sim` resolved `model://cargo_box` cleanly); Gazebo DART logged that `<mimic>` on `gripper_right_finger_joint` is not natively supported by physics engine (to be handled by `gz_ros2_control` in Phase 5) |
 | Status | Completed |
 | Next step | Proceed to Phase 5 (Robot Movement and Controllers) |
+
+---
+
+## Phase 5: Robot Movement and Controllers (ros2_control)
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 5: Robot Movement and Controllers (`ros2_control`) |
+| Objective | Enable base, 4-DOF arm, and parallel gripper control in Gazebo Harmonic via `ros2_control` and `gz_ros2_control` |
+| Implementation | Created `robot_control` (`controllers.yaml`, `controllers.launch.py`), `robot_description/urdf/ros2_control.xacro`, and chained controller spawners in `simulation.launch.py` |
+| Engineering decisions | Replaced unsupported URDF `<mimic>` with synchronized 2-joint `JointTrajectoryController` (`gripper_controller`) for symmetrical finger control; standardized on `TwistStamped` (`use_stamped_vel: true`) |
+| Files created or updated | `ros2_ws/src/robot_control/{CMakeLists.txt,package.xml,config/controllers.yaml,launch/controllers.launch.py}`, `ros2_ws/src/robot_description/urdf/{ros2_control.xacro,robot.urdf.xacro,components/gripper_geometry.xacro}`, `ros2_ws/src/robot_simulation/{package.xml,launch/simulation.launch.py}`, `docs/{SYSTEM_ARCHITECTURE.md,DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`2.95s`); `check_urdf` passed; `odom -> base_footprint` TF active; base forward/backward/left/right/stop verified (`x: 0.0 -> 0.397 -> 0.268`, `yaw: 0.0 -> 0.792 -> 0.472`, `stop_vx: 0.0000`); arm held transport `[-0.0, -0.594, 1.387, 0.792]` & pickup `[0.198, 0.509, 1.519, -0.458]` against gravity; gripper moved symmetrically (`0.0351, 0.0351` -> `0.0125, 0.0125`); zero mimic errors |
+| Issues and resolutions | Gazebo DART & `gz_ros2_control` `1.2.20` do not support URDF `<mimic>`; removed `<mimic>` and used 2-joint `JointTrajectoryController` |
+| Status | Completed |
+| Next step | Proceed to Phase 6 (Sensor Integration) |

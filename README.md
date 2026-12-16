@@ -31,5 +31,7 @@ Robotics/
 ## Current Status
 
 - **Phase 0 (0A, 0B, 0C)**: Completed (environment audited, dependencies installed, functional tests passed).
-- **Phase 1 (Planning & Architecture)**: Pending review (specs, architecture, documentation, and Git foundation created).
-- **Phases 2 to 11**: Pending.
+- **Phase 1 (Planning & Architecture)**: Completed.
+- **Phase 2 (Robot Mechanical Design)**: Completed.
+- **Phase 3 (URDF/Xacro Robot Assembly & RViz2)**: Completed (`ros2 launch robot_description display.launch.py`).
+- **Phases 4 to 11**: Pending.

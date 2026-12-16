@@ -45,3 +45,19 @@
 | Issues and resolutions | Camera mast at `y = 0.0` intersected `upper_arm_link` forward pitch; resolved by offsetting camera/mast to `y = 0.08 m` |
 | Status | Completed |
 | Next step | Proceed to Phase 3 (URDF/Xacro Robot Description assembly and RViz2 preview) |
+
+---
+
+## Phase 3: URDF/Xacro Robot Description
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 3: URDF/Xacro Robot Assembly and RViz2 Verification |
+| Objective | Assemble all mechanical components into `robot.urdf.xacro` and verify TF tree and RViz2 visualization |
+| Implementation | Created `robot.urdf.xacro` (`base_footprint` root + 4 wheels, 4-DOF arm, 2-finger gripper, sensors), `display.launch.py`, and `rviz/robot.rviz` |
+| Engineering decisions | Kept `base_footprint -> base_link` at `(0,0,0)` so all component heights reference ground `z = 0.0`; used `use_sim_time: False` for standalone RViz2 |
+| Files created or updated | `ros2_ws/src/robot_description/{urdf/robot.urdf.xacro,launch/display.launch.py,rviz/robot.rviz,package.xml,CMakeLists.txt}`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`0.90s`); `check_urdf` passed; `display.launch.py` launched all 3 nodes; `tf2_echo` verified `ee_link` & `camera_depth_optical_frame`; manual RViz2 inspection (`Global Status: Ok`) & `joint_state_publisher_gui` articulation verified |
+| Issues and resolutions | Initial RViz2 camera (`Distance: 1.25`) cropped upper arm; updated `robot.rviz` to `Distance: 2.5`, `Focal Point: (0.12, 0.0, 0.45)` |
+| Status | Completed |
+| Next step | Proceed to Phase 4 (Gazebo Simulation Environment) |

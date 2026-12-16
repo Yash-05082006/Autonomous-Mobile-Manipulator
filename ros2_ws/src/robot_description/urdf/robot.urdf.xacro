@@ -1,0 +1,35 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="autonomous_mobile_manipulator">
+
+  <xacro:include filename="$(find robot_description)/urdf/mechanical_dimensions.xacro"/>
+  <xacro:include filename="$(find robot_description)/urdf/components/base_geometry.xacro"/>
+  <xacro:include filename="$(find robot_description)/urdf/components/arm_geometry.xacro"/>
+  <xacro:include filename="$(find robot_description)/urdf/components/gripper_geometry.xacro"/>
+  <xacro:include filename="$(find robot_description)/urdf/components/sensor_geometry.xacro"/>
+
+  <!-- Ground projection root frame -->
+  <link name="base_footprint"/>
+
+  <joint name="base_footprint_joint" type="fixed">
+    <parent link="base_footprint"/>
+    <child link="base_link"/>
+    <origin xyz="0 0 0" rpy="0 0 0"/>
+  </joint>
+
+  <!-- Mobile chassis and 4 drive wheels -->
+  <xacro:chassis_component link_name="base_link"/>
+  <xacro:wheel_component prefix="front_left"  parent_link="base_link" x_pos="${wheel_x_offset}"  y_pos="${wheel_y_offset}"/>
+  <xacro:wheel_component prefix="front_right" parent_link="base_link" x_pos="${wheel_x_offset}"  y_pos="-${wheel_y_offset}"/>
+  <xacro:wheel_component prefix="rear_left"   parent_link="base_link" x_pos="-${wheel_x_offset}" y_pos="${wheel_y_offset}"/>
+  <xacro:wheel_component prefix="rear_right"  parent_link="base_link" x_pos="-${wheel_x_offset}" y_pos="-${wheel_y_offset}"/>
+
+  <!-- Vertical mount and 4-DOF robotic arm -->
+  <xacro:arm_component parent_link="base_link"/>
+
+  <!-- Two-finger parallel gripper -->
+  <xacro:gripper_component parent_link="wrist_link"/>
+
+  <!-- 2D LiDAR, RGB-D camera (+ mast), and IMU -->
+  <xacro:sensors_component parent_link="base_link"/>
+
+</robot>

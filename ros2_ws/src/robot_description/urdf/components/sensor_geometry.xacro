@@ -37,30 +37,30 @@
       <origin xyz="${lidar_x} ${lidar_y} ${lidar_z}" rpy="0 0 0"/>
     </joint>
 
-    <!-- RGB-D Camera Mast (supports elevated camera at z = 0.42 m) -->
+    <!-- RGB-D Camera Mast (connects chassis top z = 0.16 m to camera at z = 0.42 m) -->
     <link name="camera_mast_link">
       <visual>
-        <origin xyz="0 0 0.06" rpy="0 0 0"/>
+        <origin xyz="0 0 ${(camera_z - chassis_top_z) / 2.0}" rpy="0 0 0"/>
         <geometry>
-          <box size="0.02 0.02 0.12"/>
+          <box size="0.02 0.02 ${camera_z - chassis_top_z}"/>
         </geometry>
         <material name="dark_charcoal"/>
       </visual>
       <collision>
-        <origin xyz="0 0 0.06" rpy="0 0 0"/>
+        <origin xyz="0 0 ${(camera_z - chassis_top_z) / 2.0}" rpy="0 0 0"/>
         <geometry>
-          <box size="0.02 0.02 0.12"/>
+          <box size="0.02 0.02 ${camera_z - chassis_top_z}"/>
         </geometry>
       </collision>
-      <xacro:box_inertia m="0.05" x="0.02" y="0.02" z="0.12">
-        <origin xyz="0 0 0.06" rpy="0 0 0"/>
+      <xacro:box_inertia m="0.08" x="0.02" y="0.02" z="${camera_z - chassis_top_z}">
+        <origin xyz="0 0 ${(camera_z - chassis_top_z) / 2.0}" rpy="0 0 0"/>
       </xacro:box_inertia>
     </link>
 
     <joint name="camera_mast_joint" type="fixed">
       <parent link="${parent_link}"/>
       <child link="camera_mast_link"/>
-      <origin xyz="${camera_x - 0.015} ${camera_y} ${arm_mount_z + arm_mount_height}" rpy="0 0 0"/>
+      <origin xyz="${camera_x - 0.015} ${camera_y} ${chassis_top_z}" rpy="0 0 0"/>
     </joint>
 
     <!-- RGB-D Camera (-12 deg downward pitch = +0.2094 rad around +Y) -->

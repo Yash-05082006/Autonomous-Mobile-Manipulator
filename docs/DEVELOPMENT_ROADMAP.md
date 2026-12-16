@@ -18,7 +18,7 @@ Each phase must be verified before starting the next phase.
 | Phase 4 | Gazebo Simulation Environment | Create warehouse world, cargo box model, and `ros_gz` spawn | Completed |
 | Phase 5 | Robot Movement and Controllers | Configure `ros2_control` and `gz_ros2_control` for base, arm, gripper | Completed |
 | Phase 6 | Sensor Integration | Bridge and verify 2D LiDAR, RGB-D camera, and IMU topics | Completed |
-| Phase 7 | Autonomous Navigation using Nav2 | Map warehouse with SLAM Toolbox and verify Nav2 navigation | Pending |
+| Phase 7 | Autonomous Navigation using Nav2 | Map warehouse with SLAM Toolbox and verify Nav2 navigation | Completed |
 | Phase 8 | Robotic Arm Manipulation using MoveIt 2 | Configure MoveIt 2 SRDF, kinematics, OMPL, and trajectory execution | Pending |
 | Phase 9 | Object Detection and Grasping | Implement OpenCV teal cargo box detection and Gazebo grasping | Pending |
 | Phase 10 | Complete Autonomous Workflow Integration | Build state-machine mission node for end-to-end execution | Pending |

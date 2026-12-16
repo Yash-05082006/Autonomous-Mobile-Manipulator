@@ -109,3 +109,19 @@
 | Issues and resolutions | CPU `llvmpipe` renders at ~`0.5-0.8x` real-time (effective camera `3.5-4.2 Hz`, LiDAR `7.9 Hz`); acceptable for Nav2 and OpenCV perception |
 | Status | Completed |
 | Next step | Proceed to Phase 7 (Autonomous Navigation using Nav2) |
+
+---
+
+## Phase 7: Autonomous Navigation using Nav2
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 7: Autonomous Navigation using Nav2 |
+| Objective | Map the warehouse with SLAM Toolbox and verify continuous Nav2 navigation and Shelf A obstacle avoidance |
+| Implementation | Created `robot_navigation` (`mapper_params_online_async.yaml`, `nav2_params.yaml`, `navigation_goals.yaml`, `mapping.launch.py`, `navigation.launch.py`, `nav2.rviz`) and mapped `warehouse_map.{pgm,yaml}` |
+| Engineering decisions | Enabled `use_composition: True` for reliable FastDDS `TRANSIENT_LOCAL` `/map` delivery to AMCL; set `enable_stamped_cmd_vel: true` across Nav2 (including `docking_server`) remapped to `/diff_drive_controller/cmd_vel`; set `x_approach = 4.33 m` (`d_park = 0.16 m`) and `inflation_radius = 0.38 m` |
+| Files created or updated | `ros2_ws/src/robot_navigation/{CMakeLists.txt,package.xml,config/{mapper_params_online_async.yaml,nav2_params.yaml,navigation_goals.yaml},launch/{mapping.launch.py,navigation.launch.py},maps/warehouse_map.{pgm,yaml},rviz/nav2.rviz}`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`0.28s`); SLAM saved `185 x 133` map (`0.05 m/px`); AMCL localized `(0,0,0)`; continuous 3-leg Nav2 test `SUCCEEDED`: Home->Pickup (`err=0.193 m`, Shelf A detour `y=[1.40, 1.43]`), Pickup->Drop-off (`err=0.073 m`), Drop-off->Home (`err=0.058 m`) |
+| Issues and resolutions | Non-composed Nav2 delayed `/map` delivery to AMCL and `docking_server` defaulted to unstamped `Twist`; resolved via `use_composition: True` and `docking_server.enable_stamped_cmd_vel: true`; adjusted `x_approach` to `4.33 m` and `inflation_radius` to `0.38 m`. Fixed floating `camera_mast_link` (`z = 0.30 -> 0.16 m`, `0.26 m` tall) in `sensor_geometry.xacro` so mast connects flush to chassis top |
+| Status | Completed |
+| Next step | Proceed to Phase 8 (Robotic Arm Manipulation using MoveIt 2) |

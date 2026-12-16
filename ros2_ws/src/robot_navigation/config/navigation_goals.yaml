@@ -1,0 +1,31 @@
+# Validated navigation goals in the SLAM map frame.
+# Map origin (0.0, 0.0, 0.0) corresponds to robot Home spawn (-2.5, 0.0, 0.0) in Gazebo.
+# Station size: 0.60 x 0.60 m -> front edge at x_map = 5.0 - 0.30 = 4.70 m.
+# Robot front bumper: +0.21 m; parking distance: 0.16 m -> x_approach = 4.70 - 0.16 - 0.21 = 4.33 m.
+
+navigation_goals:
+  home:
+    frame_id: "map"
+    x: 0.0
+    y: 0.0
+    yaw: 0.0
+
+  pickup_approach:
+    frame_id: "map"
+    x: 4.33
+    y: 1.50
+    yaw: 0.0
+
+  dropoff_approach:
+    frame_id: "map"
+    x: 4.33
+    y: -1.50
+    yaw: 0.0
+
+transport_arm_pose:
+  joints:
+    - arm_base_joint
+    - shoulder_joint
+    - elbow_joint
+    - wrist_pitch_joint
+  positions: [0.0, -0.6, 1.4, 0.8]

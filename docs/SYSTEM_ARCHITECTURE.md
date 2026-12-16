@@ -33,7 +33,7 @@ flowchart LR
 | `robot_description` | `ament_cmake` | Xacro/URDF, inertia, sensors, `ros2_control` tags | `xacro`, `urdf`, `robot_state_publisher` | Phase 3 |
 | `robot_simulation` | `ament_cmake` | Warehouse world, cargo box SDF, `ros_gz` bridge & spawn | `ros_gz_sim`, `ros_gz_bridge`, `ros_gz_image` | Phase 4 |
 | `robot_control` | `ament_cmake` | Base, arm, and gripper controller YAML and launch | `ros2_control`, `ros2_controllers`, `gz_ros2_control` | Phase 5 |
-| `robot_bringup` | `ament_cmake` | Central launch coordination across subsystems | `robot_description`, `robot_simulation`, `robot_control` | Phase 4 to 10 |
+| `robot_bringup` | `ament_cmake` | Central launch coordination across subsystems | `robot_simulation`, `robot_navigation`, `robot_moveit_config`, `robot_perception`, `robot_mission` | Phase 10 |
 | `robot_navigation` | `ament_cmake` | SLAM Toolbox config, saved map, Nav2 parameters | `navigation2`, `nav2_bringup`, `slam_toolbox` | Phase 7 |
 | `robot_moveit_config` | `ament_cmake` | SRDF, kinematics, OMPL, MoveIt controller mapping | `moveit`, `moveit_planners_ompl`, `moveit_kinematics` | Phase 8 |
 | `robot_perception` | `ament_python` | OpenCV HSV teal box detection + RGB-D 3D pose | `rclpy`, `cv_bridge`, `sensor_msgs`, `tf2_ros` | Phase 9 |
@@ -74,15 +74,16 @@ flowchart TD
 | `/camera/image_raw`, `/camera/depth/image_raw`, `/camera/camera_info` | `sensor_msgs/msg/Image`, `CameraInfo` | `ros_gz_bridge` / `ros_gz_image` | `robot_perception` | RGB-D target box detection |
 | `/imu/data` | `sensor_msgs/msg/Imu` | `imu_sensor_broadcaster` | Diagnostics / EKF (if needed) | Base orientation & angular rate |
 | `/navigate_to_pose` | `nav2_msgs/action/NavigateToPose` | `bt_navigator` | `robot_mission` | Autonomous navigation goals |
-| `/detected_box_pose` | `geometry_msgs/msg/PoseStamped` | `robot_perception` | `robot_mission` | 3D target pose in `base_link` / `map` |
+| `/detected_box_pose` | `geometry_msgs/msg/PoseStamped` | `robot_perception` | `robot_mission` | 3D target pose in `base_footprint` |
+| `/collision_monitor/toggle` | `nav2_msgs/srv/Toggle` | `collision_monitor` | `robot_mission` | Disable `PolygonStop` only during close station docking |
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller` | MoveIt 2 `move_group` | 4-DOF arm trajectory execution |
 | `/gripper_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller/JointTrajectoryController` | MoveIt 2 (`FollowJointTrajectory`) / `robot_mission` | Synchronized dual-finger parallel gripper (`0.0` to `0.04 m` per finger) |
 
 ## 5. Navigation, Perception, and Manipulation Strategy
 
-- **Navigation**: Offline SLAM Toolbox map in Phase 7, then `nav2_map_server` + `nav2_amcl` + Nav2 using polygonal footprint `0.48 x 0.46 m` (`[[0.24, 0.23], [0.24, -0.23], [-0.24, -0.23], [-0.24, 0.23]]`, circumscribed radius `0.332 m`).
-- **Perception**: OpenCV HSV segmentation tuned on simulated RGB images (no ML/OCR), largest-contour centroid, depth lookup from 1:1 aligned depth image (`camera_depth_optical_frame`, `+Z` forward, `+X` right, `+Y` down) + `camera_info`, transformed to `base_link` via `tf2_ros`.
-- **Manipulation & Grasp Verification**: MoveIt 2 `arm` group (4-DOF IK) + `joint_trajectory_controller/JointTrajectoryController` (`control_msgs/action/FollowJointTrajectory` on `/gripper_controller/follow_joint_trajectory`, commanding both `gripper_left_finger_joint` and `gripper_right_finger_joint` symmetrically from `0.0` to `0.04 m`, `0.0` to `0.08 m` total opening). Mobile base remains stopped during manipulation. Real Gazebo friction (`mu = 1.2`) holds the box; grasp verification confirms finger stall around `~0.024 m` (not `0.0 m`) after lifting and checks box absence on the station before attaching in MoveIt planning scene.
+- **Navigation**: Offline SLAM Toolbox map in Phase 7, then `nav2_map_server` + `nav2_amcl` + Nav2 using polygonal footprint `0.48 x 0.46 m` (`[[0.24, 0.23], [0.24, -0.23], [-0.24, -0.23], [-0.24, 0.23]]`, circumscribed radius `0.332 m`) and `collision_monitor` `PolygonStop` (`[[0.31, 0.23], [0.31, -0.23], [-0.23, -0.23], [-0.23, 0.23]]`, toggled off only during close station docking).
+- **Perception**: OpenCV HSV segmentation tuned on simulated RGB images (no ML/OCR), largest-contour centroid, depth lookup from 1:1 aligned depth image (`camera_depth_optical_frame`, `+Z` forward, `+X` right, `+Y` down) + `camera_info`, transformed to `base_footprint` via `tf2_ros`.
+- **Manipulation & Grasp Verification**: MoveIt 2 `arm` group (4-DOF IK) + `joint_trajectory_controller/JointTrajectoryController` (`control_msgs/action/FollowJointTrajectory` on `/gripper_controller/follow_joint_trajectory`, commanding both `gripper_left_finger_joint` and `gripper_right_finger_joint` symmetrically from `0.0` to `0.04 m`, `0.0` to `0.08 m` total opening). Mobile base remains stopped during manipulation. Real Gazebo friction (`mu = 1.5` fingers, `1.2` box) holds the box; grasp verification confirms finger stall around `0.045..0.056 m` total opening after lifting before attaching in MoveIt planning scene.
 
 ## 6. Autonomous Mission Flowchart
 

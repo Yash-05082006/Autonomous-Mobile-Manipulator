@@ -11,10 +11,12 @@ import rclpy
 from rclpy.parameter import Parameter
 from rclpy.qos import qos_profile_sensor_data
 from ament_index_python.packages import get_package_share_directory
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, TwistStamped
+from nav2_msgs.srv import Toggle
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 from sensor_msgs.msg import CameraInfo, Image, Imu
 from std_msgs.msg import Bool
+from lifecycle_msgs.srv import GetState
 from moveit_msgs.srv import GetPlanningScene
 
 from robot_perception.manipulation_manager import (
@@ -95,6 +97,7 @@ class AutonomousMissionCoordinator:
         self.mgr.create_subscription(Imu, '/imu/data', lambda _: setattr(self, 'has_imu', True), qos_profile_sensor_data)
         self.mgr.create_subscription(Bool, '/box_detected', self._det_cb, 10)
         self.ps_client = self.mgr.create_client(GetPlanningScene, '/get_planning_scene')
+        self.cm_toggle_client = self.mgr.create_client(Toggle, '/collision_monitor/toggle')
 
         self.state = MissionState.INITIALIZE
         self.fail_reason = ''
@@ -104,12 +107,27 @@ class AutonomousMissionCoordinator:
         self.box_detected_flag = bool(msg.data)
 
     def log(self, msg: str):
-        self.mgr.get_logger().info(f'[MISSION] {msg}')
+        sim_s = self.mgr.get_clock().now().nanoseconds * 1e-9
+        self.mgr.get_logger().info(f'[MISSION t={sim_s:.2f}s] {msg}')
 
     def fail(self, reason: str):
+        self.set_collision_monitor(True)
         self.fail_reason = reason
         self.mgr.get_logger().error(f'[MISSION] FAILURE: {reason}')
         self.state = MissionState.SAFE_FAIL
+
+    def set_collision_monitor(self, enabled: bool):
+        """Toggle Nav2 collision_monitor safety polygon around close station docking."""
+        if not self.cm_toggle_client.wait_for_service(timeout_sec=2.0):
+            return
+        req = Toggle.Request()
+        req.enable = enabled
+        fut = self.cm_toggle_client.call_async(req)
+        rclpy.spin_until_future_complete(self.mgr, fut, timeout_sec=3.0)
+        res = fut.result()
+        state_str = 'ENABLED' if enabled else 'DISABLED (docking)'
+        if res is not None and res.success:
+            self.log(f'Collision monitor {state_str}')
 
     def _navigate(self, goal_key: str, check_cargo: bool = False) -> bool:
         for attempt in range(1, self.max_retries + 2):
@@ -169,8 +187,19 @@ class AutonomousMissionCoordinator:
             self.fail('MoveIt /get_planning_scene unavailable')
             return False
 
-        # Publish initial Home pose so AMCL emits /amcl_pose for waitUntilNav2Active()
+        # Verify /amcl/get_state & /bt_navigator/get_state respond cleanly before waitUntilNav2Active()
         self.log('Waiting for Nav2 & AMCL activation...')
+        for srv_name in ['/amcl/get_state', '/bt_navigator/get_state']:
+            cli = self.mgr.create_client(GetState, srv_name)
+            if cli.wait_for_service(timeout_sec=20.0):
+                deadline_srv = time.time() + 30.0
+                while time.time() < deadline_srv:
+                    fut = cli.call_async(GetState.Request())
+                    rclpy.spin_until_future_complete(self.mgr, fut, timeout_sec=3.0)
+                    res = fut.result()
+                    if res is not None and res.current_state.id == 3:
+                        break
+            cli.destroy()
         self.nav.setInitialPose(make_map_pose(self.nav, self.goals['home']))
         self.nav.waitUntilNav2Active()
         self.log('Nav2 & AMCL active')
@@ -191,8 +220,7 @@ class AutonomousMissionCoordinator:
         return True
 
     def _detect_object(self) -> bool:
-        from geometry_msgs.msg import TwistStamped
-        scan_vels = [0.0, 0.35, -0.35]
+        scan_vels = [0.0, 0.45, 0.45]
         for attempt in range(1, self.max_retries + 2):
             self.mgr.box_pose = None
             wz = scan_vels[min(attempt - 1, len(scan_vels) - 1)]
@@ -204,7 +232,7 @@ class AutonomousMissionCoordinator:
                     cmd.header.frame_id = 'base_footprint'
                     cmd.twist.angular.z = wz
                     self.mgr.cmd_pub.publish(cmd)
-                rclpy.spin_once(self.mgr, timeout_sec=0.05)
+                self.mgr._spin_drain(0.03)
                 if self.mgr.box_pose is not None and self.box_detected_flag:
                     self.mgr.stop_base()
                     self.detected_box = self.mgr.box_pose
@@ -337,6 +365,7 @@ class AutonomousMissionCoordinator:
             self.fail('Failed to navigate to Pickup')
             return 1
 
+        self.set_collision_monitor(False)
         self.mgr.face_map_point(5.0, 1.5)
         self.mgr.align_perpendicular_to_station_lidar()
 
@@ -366,6 +395,7 @@ class AutonomousMissionCoordinator:
             self.fail('Failed to move loaded arm to transport pose')
             return 1
         self.mgr.backup_by_odom(0.35)
+        self.set_collision_monitor(True)
 
         self.state = MissionState.NAVIGATE_TO_DROPOFF
         self.log('Transporting cargo to Drop-off')
@@ -373,7 +403,10 @@ class AutonomousMissionCoordinator:
             self.fail('Navigation to Drop-off failed or cargo lost')
             return 1
 
-        if not self._place_and_verify():
+        self.set_collision_monitor(False)
+        place_ok = self._place_and_verify()
+        self.set_collision_monitor(True)
+        if not place_ok:
             self.fail('Drop-off alignment or placement failed')
             return 1
 
@@ -390,6 +423,7 @@ class AutonomousMissionCoordinator:
 
     def shutdown(self):
         self.mgr.stop_base()
+        self.set_collision_monitor(True)
         self.nav.destroy_node()
         self.mgr.destroy_node()
 

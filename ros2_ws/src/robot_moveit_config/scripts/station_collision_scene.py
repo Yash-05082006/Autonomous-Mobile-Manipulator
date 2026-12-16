@@ -17,13 +17,16 @@ class StationCollisionPublisher(Node):
         self.tf_listener = TransformListener(self.tf_buffer, self)
         self.client = self.create_client(ApplyPlanningScene, '/apply_planning_scene')
         self.timer = self.create_timer(2.0, self._try_publish)
-        self.published = False
+        self.published_map = False
+        self.published_fallback = False
 
-    def _make_box(self, obj_id, frame_id, x, y, z):
+    def _make_box(self, obj_id, frame_id, x, y, z, op=CollisionObject.ADD):
         co = CollisionObject()
         co.id = obj_id
         co.header.frame_id = frame_id
-        co.operation = CollisionObject.ADD
+        co.operation = op
+        if op == CollisionObject.REMOVE:
+            return co
 
         box = SolidPrimitive()
         box.type = SolidPrimitive.BOX
@@ -40,7 +43,7 @@ class StationCollisionPublisher(Node):
         return co
 
     def _try_publish(self):
-        if self.published or not self.client.service_is_ready():
+        if self.published_map or not self.client.service_is_ready():
             return
 
         scene = PlanningScene()
@@ -48,6 +51,10 @@ class StationCollisionPublisher(Node):
 
         has_map = self.tf_buffer.can_transform('map', 'base_footprint', rclpy.time.Time())
         if has_map:
+            if self.published_fallback:
+                scene.world.collision_objects.append(
+                    self._make_box('station_surface', 'base_footprint', 0.0, 0.0, 0.0, op=CollisionObject.REMOVE)
+                )
             scene.world.collision_objects.append(
                 self._make_box('pickup_station', 'map', 5.0, 1.5, 0.175)
             )
@@ -55,18 +62,21 @@ class StationCollisionPublisher(Node):
                 self._make_box('dropoff_station', 'map', 5.0, -1.5, 0.175)
             )
             mode = 'map (pickup_station, dropoff_station)'
-        else:
+            self.published_map = True
+            self.timer.cancel()
+        elif not self.published_fallback:
             scene.world.collision_objects.append(
                 self._make_box('station_surface', 'base_footprint', 0.63, 0.0, 0.175)
             )
-            mode = 'base_footprint (station_surface at d_park=0.12 m)'
+            mode = 'base_footprint (station_surface fallback)'
+            self.published_fallback = True
+        else:
+            return
 
         req = ApplyPlanningScene.Request()
         req.scene = scene
         fut = self.client.call_async(req)
         fut.add_done_callback(lambda f: self._on_done(f, mode))
-        self.published = True
-        self.timer.cancel()
 
     def _on_done(self, fut, mode):
         res = fut.result()

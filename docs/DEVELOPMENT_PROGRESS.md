@@ -173,3 +173,18 @@
 | Issues and resolutions | Resolved `collision_monitor` `PolygonStop` interference during close station docking, skid-steer DWB stalling/`cmd_vel_timeout` timestamp drops, diagonal grasp clipping from SLAM lateral offset, and ~7.5 cm deceleration overshoot in `fine_align_to_box()` via stationary re-verification (`0.8 s` settle) |
 | Status | Completed |
 | Next step | Proceed to Phase 11 (Final manual simulation verification, collision monitor safety verification, metrics, and final project report) |
+
+---
+
+## Phase 11: Final Testing, Code Review, Optimization and Documentation
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 11: Final Testing, Code Review, Optimization and Documentation |
+| Objective | Audit original requirements, clean unused code/config, restore safe `collision_monitor` obstacle protection, run regression and clean-build end-to-end verification, and finalize docs |
+| Code review & cleanups | Removed unused `drive_to_odom_pose()` from `manipulation_manager.py`, moved `TwistStamped` import to module top in `mission_node.py`, removed unused `auto_start` (`mission_params.yaml`) and `fine_positioning` (`perception_params.yaml`) blocks, added `nav2_msgs` dependency to `robot_mission/package.xml`, and updated `station_collision_scene.py` to upgrade from temporary `station_surface` fallback to `map`-frame `pickup_station`/`dropoff_station` cleanly |
+| Safety fix | Restored `PolygonStop.enabled: True` in `nav2_params.yaml` and extended its front edge from `0.23 m` to `0.31 m` (`[[0.31, 0.23], [0.31, -0.23], [-0.23, -0.23], [-0.23, 0.23]]`, outside the LiDAR `0.16 + 0.12 = 0.28 m` blind spot); scoped `/collision_monitor/toggle` in `mission_node.py` so `PolygonStop` is disabled only during close station docking and re-enabled before every Nav2 transit and in `fail()`/`shutdown()` |
+| Verification | Clean 8-package scratch `colcon build` (`7.46 s`, final `2.99 s`); `check_urdf` and `cargo_box` `gz sdf -k` passed; live `collision_monitor` obstacle-stop regression (`task-1243`) clamped `0.15 m/s` input to `[0.0, 0.0, 0.0, 0.0, 0.0]` (`cm_states=[(1, 'PolygonStop')]`), `/box_detected` at Home returned `False`, IK bounds check passed; headless end-to-end mission (`task-1250`) completed in `3m41s`. Pickup optimization cut GUI pickup time from `90-120 s` down to `55.08 s` wall (`30.18 s` sim) in full Gazebo GUI mission `task-1352` (`6m10s` ready-to-complete, `201.15 s` sim, `opening=0.0500 m`, final robot pose `[-2.556, -0.066, 0.000]`, final `cargo_box` `[2.308, -1.541, 0.390]`). Manual Gazebo GUI visual verification: PASS |
+| Remaining bottlenecks & future target | Under WSL2 CPU-based GUI rendering (`~0.50-0.58x` RTF), full GUI mission takes `~6m10s` due to Nav2 `NAVIGATE_TO_PICKUP` progress-checker retries (`174 s` wall), lateral centering/drop-off alignment steps, and 1 close-range `scan=inf` fine-align retry. Target for separate Codex optimization: `<= 3 min` (`180 s`) complete GUI mission without compromising accuracy, reliability, or collision safety (Status: **Pending**) |
+| Status | Completed |
+| Next step | Optional separate performance optimization using Codex to achieve the `<= 3 min` GUI mission target |

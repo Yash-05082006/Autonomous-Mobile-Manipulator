@@ -9,15 +9,3 @@ box_detector:
     max_depth_m: 3.00
     box_depth_offset_m: 0.025
     target_frame: "base_footprint"
-
-fine_positioning:
-  ros__parameters:
-    use_sim_time: true
-    target_x_m: 0.45
-    target_y_m: 0.00
-    xy_tolerance_m: 0.025
-    max_linear_vel: 0.12
-    max_angular_vel: 0.35
-    min_lidar_clearance_m: 0.14
-    detection_timeout_s: 1.0
-    align_timeout_s: 20.0

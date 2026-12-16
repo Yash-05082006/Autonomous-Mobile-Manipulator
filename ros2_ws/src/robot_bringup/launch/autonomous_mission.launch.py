@@ -76,7 +76,6 @@ def generate_launch_description():
                 Node(
                     package='robot_mission',
                     executable='mission_node',
-                    name='mission_node',
                     output='screen',
                     parameters=[mission_params],
                     condition=IfCondition(start_mission),

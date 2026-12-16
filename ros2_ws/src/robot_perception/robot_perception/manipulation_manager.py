@@ -6,7 +6,7 @@ import time
 import rclpy
 from rclpy.node import Node
 from rclpy.action import ActionClient
-from rclpy.qos import qos_profile_sensor_data
+from rclpy.qos import QoSProfile, qos_profile_sensor_data
 from geometry_msgs.msg import PoseStamped, TwistStamped, Pose
 from nav_msgs.msg import Odometry
 from sensor_msgs.msg import JointState, LaserScan
@@ -56,14 +56,16 @@ class ManipulationManager(Node):
         super().__init__('manipulation_manager')
         self.box_pose = None
         self.box_rx_wall = 0.0
+        self.box_seq = 0
         self.js = None
         self.odom = None
         self.min_front_scan = float('inf')
         self.front_scan_points = []
 
-        self.create_subscription(PoseStamped, '/detected_box_pose', self._box_cb, 10)
-        self.create_subscription(JointState, '/joint_states', lambda m: setattr(self, 'js', m), 10)
-        self.create_subscription(Odometry, '/diff_drive_controller/odom', lambda m: setattr(self, 'odom', m), 10)
+        latest_qos = QoSProfile(depth=1)
+        self.create_subscription(PoseStamped, '/detected_box_pose', self._box_cb, latest_qos)
+        self.create_subscription(JointState, '/joint_states', lambda m: setattr(self, 'js', m), latest_qos)
+        self.create_subscription(Odometry, '/diff_drive_controller/odom', lambda m: setattr(self, 'odom', m), latest_qos)
         self.create_subscription(LaserScan, '/scan', self._scan_cb, qos_profile_sensor_data)
 
         self.cmd_pub = self.create_publisher(TwistStamped, '/diff_drive_controller/cmd_vel', 10)
@@ -76,6 +78,7 @@ class ManipulationManager(Node):
     def _box_cb(self, msg: PoseStamped):
         self.box_pose = msg
         self.box_rx_wall = time.time()
+        self.box_seq += 1
 
     def _scan_cb(self, msg: LaserScan):
         vals = []
@@ -90,10 +93,15 @@ class ManipulationManager(Node):
         self.min_front_scan = min(vals) if vals else float('inf')
         self.front_scan_points = pts
 
+    def _spin_drain(self, wait_s: float = 0.03):
+        rclpy.spin_once(self, timeout_sec=wait_s)
+        for _ in range(40):
+            rclpy.spin_once(self, timeout_sec=0.0)
+
     def spin_for(self, sec: float):
         end = time.time() + sec
         while time.time() < end:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.05)
 
     def stop_base(self):
         msg = TwistStamped()
@@ -101,7 +109,7 @@ class ManipulationManager(Node):
         msg.header.frame_id = 'base_footprint'
         for _ in range(4):
             self.cmd_pub.publish(msg)
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.04)
 
     def get_joints(self, names):
         if self.js is None:
@@ -187,80 +195,61 @@ class ManipulationManager(Node):
         fut = self.scene_client.call_async(req)
         rclpy.spin_until_future_complete(self, fut, timeout_sec=5.0)
 
-    def fine_align_to_box(self, target_x=0.47, target_y=0.0, tol=0.030, timeout_s=45.0):
+    def _wait_fresh_box(self, settle_s: float = 0.25, timeout_s: float = 5.0):
+        """Wait for the robot to settle and receive a brand-new /detected_box_pose callback."""
+        self.spin_for(settle_s)
+        seq_before = self.box_seq
+        end = time.time() + timeout_s
+        while time.time() < end:
+            self._spin_drain(0.04)
+            if self.box_pose is not None and self.box_seq > seq_before:
+                return self.box_pose
+        return None
+
+    def fine_align_to_box(self, target_x=0.445, target_y=0.0, tol=0.025, timeout_s=35.0):
         self.get_logger().info('Starting RGB-D closed-loop fine positioning...')
-        # Wait for a fresh detection before entering control loop
-        self.box_pose = None
-        wait_end = time.time() + 4.0
-        while time.time() < wait_end:
-            rclpy.spin_once(self, timeout_sec=0.05)
-            if self.box_pose is not None and (time.time() - self.box_rx_wall) <= 2.0:
-                break
-        else:
+        start = time.time()
+        pose = self._wait_fresh_box(settle_s=0.25, timeout_s=5.0)
+        if pose is None:
             self.stop_base()
             self.get_logger().warn('No fresh box pose received before fine positioning')
             return False, None
 
-        start = time.time()
-        last_log = start
-        while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
-            if self.box_pose is None or (time.time() - self.box_rx_wall) > 3.0:
-                self.stop_base()
-                self.get_logger().warn('Target lost or stale during fine positioning')
-                return False, None
-
-            if self.min_front_scan < 0.10:
-                self.stop_base()
-                self.get_logger().warn(f'LiDAR safety stop triggered ({self.min_front_scan:.3f} m)')
-                return False, None
-
-            bx = self.box_pose.pose.position.x
-            by = self.box_pose.pose.position.y
+        for step_idx in range(1, 7):
+            if time.time() - start >= timeout_s:
+                break
+            bx = pose.pose.position.x
+            by = pose.pose.position.y
             err_x = bx - target_x
             err_y = by - target_y
             yaw_err = math.atan2(by, bx)
 
+            self.get_logger().info(
+                f'Fine align iter {step_idx}: box=({bx:.3f}, {by:.3f}), err=({err_x:+.3f}, {err_y:+.3f}), scan={self.min_front_scan:.3f}'
+            )
             if abs(err_x) <= tol and abs(err_y) <= tol:
                 self.stop_base()
-                self.spin_for(0.8)
-                self.box_pose = None
-                recheck_end = time.time() + 1.5
-                while time.time() < recheck_end:
-                    rclpy.spin_once(self, timeout_sec=0.05)
-                    if self.box_pose is not None:
-                        break
-                if self.box_pose is not None:
-                    sbx = self.box_pose.pose.position.x
-                    sby = self.box_pose.pose.position.y
-                    if abs(sbx - target_x) <= tol and abs(sby - target_y) <= tol:
-                        return True, self.box_pose
-                    self.get_logger().info(
-                        f'Fine align settled outside tol: ({sbx:.3f}, {sby:.3f}), adjusting...'
-                    )
-                    continue
+                return True, pose
+
+            if err_x > tol and self.min_front_scan < 0.08:
+                self.stop_base()
+                self.get_logger().warn(f'LiDAR safety stop triggered ({self.min_front_scan:.3f} m)')
                 return False, None
 
-            now = time.time()
-            if now - last_log >= 3.0:
-                self.get_logger().info(
-                    f'Fine align: box=({bx:.3f}, {by:.3f}), yaw_err={yaw_err:.3f}, scan={self.min_front_scan:.3f}'
-                )
-                last_log = now
-
-            cmd = TwistStamped()
-            cmd.header.stamp = self.get_clock().now().to_msg()
-            cmd.header.frame_id = 'base_footprint'
-            moving_linear = abs(yaw_err) < 0.25 and abs(err_x) > tol
-            if moving_linear:
-                raw_v = 0.55 * err_x
-                max_v = 0.08 if abs(err_x) < 0.10 else 0.12
-                cmd.twist.linear.x = math.copysign(max(0.06, min(max_v, abs(raw_v))), raw_v)
             if abs(err_y) > tol:
-                raw_w = 1.4 * yaw_err
-                min_w = 0.06 if moving_linear else 0.22
-                cmd.twist.angular.z = math.copysign(max(min_w, min(0.38, abs(raw_w))), raw_w)
-            self.cmd_pub.publish(cmd)
+                self._rotate_odom(yaw_err, tol=0.03, timeout_s=5.0)
+            if abs(err_x) > tol:
+                step_x = max(-0.25, min(0.25, err_x * 0.85))
+                if abs(step_x) < 0.015:
+                    step_x = math.copysign(0.018, err_x)
+                if not self._drive_odom(step_x, speed=0.09, timeout_s=6.0, stop_on_scan=0.08):
+                    return False, None
+
+            self.stop_base()
+            pose = self._wait_fresh_box(settle_s=0.25, timeout_s=5.0)
+            if pose is None:
+                self.get_logger().warn('Target lost after fine positioning step')
+                return False, None
 
         self.stop_base()
         return False, None
@@ -339,7 +328,7 @@ class ManipulationManager(Node):
         p.pose.orientation.w = 1.0
         start = time.time()
         while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
             try:
                 tf = self.tf_buffer.lookup_transform('base_footprint', 'map', rclpy.time.Time())
                 local_p = do_transform_pose_stamped(p, tf)
@@ -364,7 +353,7 @@ class ManipulationManager(Node):
         """Drive forward or backward a closed-loop odometry distance."""
         return self._drive_odom(-abs(dist), speed=speed, timeout_s=timeout_s)
 
-    def _drive_odom(self, signed_dist: float, speed: float = 0.12, timeout_s: float = 8.0) -> bool:
+    def _drive_odom(self, signed_dist: float, speed: float = 0.12, timeout_s: float = 8.0, stop_on_scan: float = 0.0) -> bool:
         if self.odom is None:
             return False
         sx = self.odom.pose.pose.position.x
@@ -375,7 +364,11 @@ class ManipulationManager(Node):
         vel_x = math.copysign(abs(speed), signed_dist)
         start = time.time()
         while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
+            if stop_on_scan > 0.0 and signed_dist > 0.0 and self.min_front_scan < stop_on_scan:
+                self.stop_base()
+                self.get_logger().warn(f'LiDAR safety stop during drive ({self.min_front_scan:.3f} m)')
+                return False
             cx = self.odom.pose.pose.position.x
             cy = self.odom.pose.pose.position.y
             if math.hypot(cx - sx, cy - sy) >= target:
@@ -400,7 +393,7 @@ class ManipulationManager(Node):
         target_yaw = norm(get_yaw() + delta_yaw)
         start = time.time()
         while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
             err = norm(target_yaw - get_yaw())
             if abs(err) <= tol:
                 self.stop_base()
@@ -445,7 +438,7 @@ class ManipulationManager(Node):
         """Square up to the station front face and sidestep to its lateral midpoint."""
         self.align_perpendicular_to_station_lidar()
         for _ in range(10):
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
             yc = self.get_station_center_y()
             if yc is not None:
                 self.get_logger().info(f'Station front-face midpoint y={yc:.3f} m')
@@ -458,7 +451,7 @@ class ManipulationManager(Node):
         """Rotate in place using 2D LiDAR line-fit so the robot faces the flat station wall squarely."""
         start = time.time()
         while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
             err = self._station_wall_yaw_error()
             if err is None:
                 continue
@@ -494,7 +487,7 @@ class ManipulationManager(Node):
         start = time.time()
         last_log = start
         while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
+            self._spin_drain(0.03)
             near = [(ang, r) for ang, r in self.front_scan_points if r <= 1.25]
             if not near:
                 self.stop_base()
@@ -537,60 +530,6 @@ class ManipulationManager(Node):
             self.cmd_pub.publish(cmd)
         self.stop_base()
         self.get_logger().warn('Timeout aligning to drop-off station via LiDAR')
-        return False
-
-    def drive_to_odom_pose(self, tx: float, ty: float, tyaw: float, timeout_s=60.0) -> bool:
-        """Continuous closed-loop differential-drive transit using wheel odometry."""
-        def norm_angle(a):
-            return math.atan2(math.sin(a), math.cos(a))
-
-        start = time.time()
-        phase = 'rotate_to_goal'
-        while time.time() - start < timeout_s:
-            rclpy.spin_once(self, timeout_sec=0.05)
-            if self.odom is None:
-                continue
-            px = self.odom.pose.pose.position.x
-            py = self.odom.pose.pose.position.y
-            q = self.odom.pose.pose.orientation
-            yaw = math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
-
-            dx, dy = tx - px, ty - py
-            dist = math.hypot(dx, dy)
-            cmd = TwistStamped()
-            cmd.header.stamp = self.get_clock().now().to_msg()
-            cmd.header.frame_id = 'base_footprint'
-
-            if phase == 'rotate_to_goal':
-                if dist < 0.08:
-                    phase = 'align_yaw'
-                    continue
-                heading_err = norm_angle(math.atan2(dy, dx) - yaw)
-                if abs(heading_err) < 0.12:
-                    phase = 'drive'
-                    continue
-                cmd.twist.angular.z = max(-0.45, min(0.45, 1.2 * heading_err))
-            elif phase == 'drive':
-                if dist < 0.08:
-                    phase = 'align_yaw'
-                    continue
-                if self.min_front_scan < 0.25:
-                    self.stop_base()
-                    self.get_logger().warn(f'Obstacle ahead during transit ({self.min_front_scan:.2f} m)')
-                    return False
-                heading_err = norm_angle(math.atan2(dy, dx) - yaw)
-                cmd.twist.linear.x = max(0.05, min(0.22, 0.5 * dist))
-                cmd.twist.angular.z = max(-0.35, min(0.35, 1.2 * heading_err))
-            elif phase == 'align_yaw':
-                yaw_err = norm_angle(tyaw - yaw)
-                if abs(yaw_err) < 0.06:
-                    self.stop_base()
-                    return True
-                cmd.twist.angular.z = max(-0.40, min(0.40, 1.2 * yaw_err))
-
-            self.cmd_pub.publish(cmd)
-
-        self.stop_base()
         return False
 
 

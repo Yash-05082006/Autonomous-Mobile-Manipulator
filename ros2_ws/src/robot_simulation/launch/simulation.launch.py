@@ -1,0 +1,99 @@
+import os
+
+from ament_index_python.packages import get_package_share_directory
+from launch import LaunchDescription
+from launch.actions import (
+    AppendEnvironmentVariable,
+    DeclareLaunchArgument,
+    IncludeLaunchDescription,
+    TimerAction,
+)
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command, LaunchConfiguration
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def generate_launch_description():
+    pkg_sim = get_package_share_directory('robot_simulation')
+    pkg_desc = get_package_share_directory('robot_description')
+    pkg_ros_gz = get_package_share_directory('ros_gz_sim')
+
+    world_file = os.path.join(pkg_sim, 'worlds', 'warehouse.sdf')
+    models_dir = os.path.join(pkg_sim, 'models')
+    bridge_cfg = os.path.join(pkg_sim, 'config', 'bridge.yaml')
+    xacro_file = os.path.join(pkg_desc, 'urdf', 'robot.urdf.xacro')
+
+    gz_args = LaunchConfiguration('gz_args')
+
+    declare_gz_args = DeclareLaunchArgument(
+        'gz_args',
+        default_value=f'-r {world_file}',
+        description='Arguments passed to gz_sim (use "-r" to start unpaused)',
+    )
+
+    set_gz_resource = AppendEnvironmentVariable(
+        name='GZ_SIM_RESOURCE_PATH',
+        value=models_dir,
+    )
+
+    gz_sim = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(pkg_ros_gz, 'launch', 'gz_sim.launch.py')
+        ),
+        launch_arguments={'gz_args': gz_args}.items(),
+    )
+
+    robot_description = ParameterValue(
+        Command(['xacro ', xacro_file]),
+        value_type=str,
+    )
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        output='screen',
+        parameters=[{
+            'robot_description': robot_description,
+            'use_sim_time': True,
+        }],
+    )
+
+    ros_gz_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        output='screen',
+        parameters=[{
+            'config_file': bridge_cfg,
+            'use_sim_time': True,
+        }],
+    )
+
+    spawn_robot = TimerAction(
+        period=3.0,
+        actions=[
+            Node(
+                package='ros_gz_sim',
+                executable='create',
+                output='screen',
+                arguments=[
+                    '-world', 'warehouse',
+                    '-topic', 'robot_description',
+                    '-name', 'autonomous_mobile_manipulator',
+                    '-x', '-2.5',
+                    '-y', '0.0',
+                    '-z', '0.0',
+                    '-Y', '0.0',
+                ],
+            )
+        ],
+    )
+
+    return LaunchDescription([
+        declare_gz_args,
+        set_gz_resource,
+        gz_sim,
+        robot_state_publisher,
+        ros_gz_bridge,
+        spawn_robot,
+    ])

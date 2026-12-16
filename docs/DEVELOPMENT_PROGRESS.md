@@ -61,3 +61,19 @@
 | Issues and resolutions | Initial RViz2 camera (`Distance: 1.25`) cropped upper arm; updated `robot.rviz` to `Distance: 2.5`, `Focal Point: (0.12, 0.0, 0.45)` |
 | Status | Completed |
 | Next step | Proceed to Phase 4 (Gazebo Simulation Environment) |
+
+---
+
+## Phase 4: Gazebo Simulation Environment
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 4: Gazebo Simulation Environment |
+| Objective | Create the `8.0 x 6.0 m` warehouse world, teal cargo box model, and `ros_gz` robot spawn launch |
+| Implementation | Created `robot_simulation` package with `warehouse.sdf`, `models/cargo_box/model.sdf`, `config/bridge.yaml` (`/clock`), and `launch/simulation.launch.py` |
+| Engineering decisions | Kept robot description single-sourced from `robot_description/urdf/robot.urdf.xacro`; placed `cargo_box` at `(2.32, 1.50, 0.375) m` on the `0.35 m` pickup station; avoided premature controllers |
+| Files created or updated | `ros2_ws/src/robot_simulation/{CMakeLists.txt,package.xml,worlds/warehouse.sdf,models/cargo_box/{model.config,model.sdf},config/bridge.yaml,launch/simulation.launch.py}`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`3.68s`); `gz sdf -k cargo_box/model.sdf` valid; `simulation.launch.py` spawned all 9 models cleanly (`autonomous_mobile_manipulator` at `(-2.49, 0.0, 0.0)`, `cargo_box` at `(2.32, 1.50, 0.375)`) and bridged `/clock`; manual Gazebo visual inspection: PASS |
+| Issues and resolutions | `gz sdf -k warehouse.sdf` exited 255 because standalone `gz sdf` lacks `model://` URI callback (`gz sim` resolved `model://cargo_box` cleanly); Gazebo DART logged that `<mimic>` on `gripper_right_finger_joint` is not natively supported by physics engine (to be handled by `gz_ros2_control` in Phase 5) |
+| Status | Completed |
+| Next step | Proceed to Phase 5 (Robot Movement and Controllers) |

@@ -1,0 +1,36 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+  - Class: rviz_common/Views
+    Name: Views
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Grid
+      Value: true
+      Cell Size: 0.25
+      Plane Cell Count: 12
+    - Class: moveit_rviz_plugin/MotionPlanning
+      Name: MotionPlanning
+      Value: true
+      Planning Scene Topic: /monitored_planning_scene
+      Planning Request:
+        Planning Group: arm
+      Robot Description: robot_description
+  Global Options:
+    Fixed Frame: base_footprint
+    Frame Rate: 20
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 2.2
+      Focal Point:
+        X: 0.15
+        Y: 0.0
+        Z: 0.40
+      Pitch: 0.40
+      Yaw: 0.65
+Window Geometry:
+  Height: 760
+  Width: 1120

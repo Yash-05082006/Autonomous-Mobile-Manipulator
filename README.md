@@ -38,4 +38,5 @@ Robotics/
 - **Phase 5 (Robot Movement and Controllers)**: Completed (`ros2 launch robot_simulation simulation.launch.py`).
 - **Phase 6 (Sensor Integration)**: Completed (2D LiDAR `/scan`, RGB-D `/camera/*`, IMU `/imu/data` verified in Gazebo).
 - **Phase 7 (Autonomous Navigation using Nav2)**: Completed (`robot_navigation`: SLAM map + AMCL + continuous 3-leg Nav2 verified).
-- **Phases 8 to 11**: Pending.
+- **Phase 8 (Robotic Arm Manipulation using MoveIt 2)**: Completed (`robot_moveit_config`: 4-DOF KDL IK, OMPL, Gazebo trajectory execution verified).
+- **Phases 9 to 11**: Pending.

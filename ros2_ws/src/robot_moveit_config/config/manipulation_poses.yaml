@@ -1,0 +1,20 @@
+# Reference manipulation poses in base_footprint (nominal d_park = 0.12 m, box at x=0.45, z=0.375)
+arm_joints:
+  - arm_base_joint
+  - shoulder_joint
+  - elbow_joint
+  - wrist_pitch_joint
+
+poses:
+  transport: [0.0, -0.6000, 1.4000, 0.8000]
+  pre_grasp: [0.0,  0.3072, 2.2311, -0.9675]
+  grasp:     [0.0,  0.5656, 1.7858, -0.7806]
+  lift:      [0.0,  0.3583, 1.6296, -0.4171]
+  pre_place: [0.0,  0.3583, 1.6296, -0.4171]
+  place:     [0.0,  0.5656, 1.7858, -0.7806]
+  retreat:   [0.0,  0.0579, 2.0931, -0.5802]
+
+gripper:
+  joints: [gripper_left_finger_joint, gripper_right_finger_joint]
+  open: [0.04, 0.04]
+  close: [0.005, 0.005]

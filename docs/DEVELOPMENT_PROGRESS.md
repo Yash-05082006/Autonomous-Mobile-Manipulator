@@ -125,3 +125,19 @@
 | Issues and resolutions | Non-composed Nav2 delayed `/map` delivery to AMCL and `docking_server` defaulted to unstamped `Twist`; resolved via `use_composition: True` and `docking_server.enable_stamped_cmd_vel: true`; adjusted `x_approach` to `4.33 m` and `inflation_radius` to `0.38 m`. Fixed floating `camera_mast_link` (`z = 0.30 -> 0.16 m`, `0.26 m` tall) in `sensor_geometry.xacro` so mast connects flush to chassis top |
 | Status | Completed |
 | Next step | Proceed to Phase 8 (Robotic Arm Manipulation using MoveIt 2) |
+
+---
+
+## Phase 8: Robotic Arm Manipulation using MoveIt 2
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 8: Robotic Arm Manipulation using MoveIt 2 |
+| Objective | Integrate MoveIt 2 (`move_group`, OMPL, KDL IK) with `/arm_controller` and `/gripper_controller` for collision-free Gazebo execution |
+| Implementation | Created `robot_moveit_config` (`robot.srdf`, `kinematics.yaml`, `joint_limits.yaml`, `ompl_planning.yaml`, `moveit_controllers.yaml`, `manipulation_poses.yaml`, `move_group.launch.py`, `moveit.rviz`, `scripts/station_collision_scene.py`) |
+| Engineering decisions | Configured `KDLKinematicsPlugin` with `position_only_ik: true` for the 4-DOF arm; kept chassis/mast/LiDAR collision checks enabled; connected both controllers via `FollowJointTrajectory`; identified need for Phase 9 fine base alignment (`d_park ~ 0.12 m`) to compensate for Phase 7's `0.193 m` Nav2 stopping error |
+| Files created or updated | `ros2_ws/src/robot_moveit_config/{CMakeLists.txt,package.xml,config/*,launch/move_group.launch.py,rviz/moveit.rviz,scripts/station_collision_scene.py}`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | `colcon build` (`1.12s`); `/compute_fk` & `/compute_ik` (`err=1`); `station_surface` (`0.60 x 0.60 x 0.35 m`) verified in `/get_planning_scene`; all arm poses (`transport`, `pre_grasp`, `grasp`, `lift`, `retreat`) executed collision-free (`err=1`); settled gripper symmetry: `open=[0.0353, 0.0371]` (`diff=1.8 mm`), `close=[0.0093, 0.0082]` (`diff=1.1 mm`) |
+| Issues and resolutions | Initial test read `/joint_states` before controller settle; `0.8 s` settle confirmed `1.1–1.8 mm` finger symmetry (`0.0724 m` opening > `0.05 m` box). Phase 7 Nav2 stopping error (`~0.193 m`) can leave the box out of arm reach; Phase 9 must implement RGB-D cargo box detection, base position/orientation alignment to manipulation distance, base stop, and reachability check before grasping |
+| Status | Completed |
+| Next step | Proceed to Phase 9 (Object Detection and Grasping) |

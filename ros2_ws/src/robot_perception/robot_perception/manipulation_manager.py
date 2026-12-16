@@ -17,6 +17,7 @@ from moveit_msgs.msg import (
     CollisionObject,
     Constraints,
     JointConstraint,
+    MoveItErrorCodes,
     PlanningScene,
 )
 from moveit_msgs.srv import ApplyPlanningScene, GetPositionIK
@@ -55,8 +56,6 @@ class ManipulationManager(Node):
     def __init__(self):
         super().__init__('manipulation_manager')
         self.box_pose = None
-        self.box_rx_wall = 0.0
-        self.box_seq = 0
         self.js = None
         self.odom = None
         self.min_front_scan = float('inf')
@@ -77,8 +76,6 @@ class ManipulationManager(Node):
 
     def _box_cb(self, msg: PoseStamped):
         self.box_pose = msg
-        self.box_rx_wall = time.time()
-        self.box_seq += 1
 
     def _scan_cb(self, msg: LaserScan):
         vals = []
@@ -94,9 +91,9 @@ class ManipulationManager(Node):
         self.front_scan_points = pts
 
     def _spin_drain(self, wait_s: float = 0.03):
-        rclpy.spin_once(self, timeout_sec=wait_s)
-        for _ in range(40):
-            rclpy.spin_once(self, timeout_sec=0.0)
+        end = time.monotonic() + wait_s
+        while (remaining := end - time.monotonic()) > 0.0:
+            rclpy.spin_once(self, timeout_sec=remaining)
 
     def spin_for(self, sec: float):
         end = time.time() + sec
@@ -117,7 +114,8 @@ class ManipulationManager(Node):
         d = dict(zip(self.js.name, self.js.position))
         return [d.get(n, float('nan')) for n in names]
 
-    def move_joints(self, group: str, names, values, vel_scale: float = 0.5) -> bool:
+    def move_joints(self, group: str, names, values, vel_scale: float = 0.5,
+                    *, retry_invalid_start: bool = False) -> bool:
         if not self.move_client.wait_for_server(timeout_sec=10.0):
             self.get_logger().error('/move_action unavailable')
             return False
@@ -139,15 +137,23 @@ class ManipulationManager(Node):
         goal.request.goal_constraints.append(c)
         goal.planning_options.plan_only = False
 
-        fut = self.move_client.send_goal_async(goal)
-        rclpy.spin_until_future_complete(self, fut, timeout_sec=10.0)
-        gh = fut.result()
-        if not gh or not gh.accepted:
-            return False
-        rfut = gh.get_result_async()
-        rclpy.spin_until_future_complete(self, rfut, timeout_sec=30.0)
-        res = rfut.result()
-        return bool(res and res.result.error_code.val == 1)
+        for attempt in range(2 if retry_invalid_start else 1):
+            fut = self.move_client.send_goal_async(goal)
+            rclpy.spin_until_future_complete(self, fut, timeout_sec=10.0)
+            gh = fut.result()
+            if not gh or not gh.accepted:
+                return False
+            rfut = gh.get_result_async()
+            rclpy.spin_until_future_complete(self, rfut, timeout_sec=30.0)
+            res = rfut.result()
+            if res is None:
+                return False
+            code = res.result.error_code.val
+            if not retry_invalid_start or attempt or code != MoveItErrorCodes.START_STATE_INVALID:
+                return code == MoveItErrorCodes.SUCCESS
+            self.get_logger().warn('Gripper start state rejected; waiting for fresh joint feedback before retrying release')
+            self.spin_for(0.25)
+        return False
 
     def check_reachability(self, x: float, y: float, z: float) -> bool:
         if solve_4dof_horizontal_ik(x, y, z) is None:
@@ -195,21 +201,26 @@ class ManipulationManager(Node):
         fut = self.scene_client.call_async(req)
         rclpy.spin_until_future_complete(self, fut, timeout_sec=5.0)
 
-    def _wait_fresh_box(self, settle_s: float = 0.25, timeout_s: float = 5.0):
-        """Wait for the robot to settle and receive a brand-new /detected_box_pose callback."""
-        self.spin_for(settle_s)
-        seq_before = self.box_seq
-        end = time.time() + timeout_s
-        while time.time() < end:
+    def _wait_fresh_box(self, timeout_s: float = 5.0):
+        """Require an image captured after the odometry reports a stopped base."""
+        after = self.get_clock().now()
+        end = time.monotonic() + timeout_s
+        while time.monotonic() < end:
             self._spin_drain(0.04)
-            if self.box_pose is not None and self.box_seq > seq_before:
+            if self.odom is None:
+                continue
+            twist = self.odom.twist.twist
+            if abs(twist.linear.x) > 0.01 or abs(twist.angular.z) > 0.025:
+                after = self.get_clock().now()
+                continue
+            if self.box_pose is not None and rclpy.time.Time.from_msg(self.box_pose.header.stamp) > after:
                 return self.box_pose
         return None
 
     def fine_align_to_box(self, target_x=0.445, target_y=0.0, tol=0.025, timeout_s=35.0):
         self.get_logger().info('Starting RGB-D closed-loop fine positioning...')
         start = time.time()
-        pose = self._wait_fresh_box(settle_s=0.25, timeout_s=5.0)
+        pose = self._wait_fresh_box()
         if pose is None:
             self.stop_base()
             self.get_logger().warn('No fresh box pose received before fine positioning')
@@ -231,22 +242,20 @@ class ManipulationManager(Node):
                 self.stop_base()
                 return True, pose
 
-            if err_x > tol and self.min_front_scan < 0.08:
+            if err_x > tol and self.min_front_scan < 0.13:
                 self.stop_base()
                 self.get_logger().warn(f'LiDAR safety stop triggered ({self.min_front_scan:.3f} m)')
                 return False, None
 
             if abs(err_y) > tol:
-                self._rotate_odom(yaw_err, tol=0.03, timeout_s=5.0)
+                if not self._rotate_odom(yaw_err, tol=0.03, timeout_s=5.0):
+                    return False, None
             if abs(err_x) > tol:
-                step_x = max(-0.25, min(0.25, err_x * 0.85))
-                if abs(step_x) < 0.015:
-                    step_x = math.copysign(0.018, err_x)
-                if not self._drive_odom(step_x, speed=0.09, timeout_s=6.0, stop_on_scan=0.08):
+                step_x = max(-0.40, min(0.40, err_x))
+                if not self._drive_odom(step_x, speed=0.12, timeout_s=9.0, stop_on_scan=0.13):
                     return False, None
 
-            self.stop_base()
-            pose = self._wait_fresh_box(settle_s=0.25, timeout_s=5.0)
+            pose = self._wait_fresh_box()
             if pose is None:
                 self.get_logger().warn('Target lost after fine positioning step')
                 return False, None
@@ -353,6 +362,10 @@ class ManipulationManager(Node):
         """Drive forward or backward a closed-loop odometry distance."""
         return self._drive_odom(-abs(dist), speed=speed, timeout_s=timeout_s)
 
+    def rotate_for_placement_view(self) -> bool:
+        # Turn the camera toward the centerline from its left offset mount.
+        return self._rotate_odom(-0.15, tol=0.045, timeout_s=4.0)
+
     def _drive_odom(self, signed_dist: float, speed: float = 0.12, timeout_s: float = 8.0, stop_on_scan: float = 0.0) -> bool:
         if self.odom is None:
             return False
@@ -361,9 +374,13 @@ class ManipulationManager(Node):
         target = abs(signed_dist)
         if target < 0.01:
             return True
-        vel_x = math.copysign(abs(speed), signed_dist)
-        start = time.time()
-        while time.time() - start < timeout_s:
+        heading = self.odom.pose.pose.orientation
+        yaw = math.atan2(2.0 * heading.w * heading.z, 1.0 - 2.0 * heading.z ** 2)
+        direction = math.copysign(1.0, signed_dist)
+        deadline = time.monotonic() + timeout_s
+        progress_deadline = time.monotonic() + 2.0
+        last_progress = 0.0
+        while time.monotonic() < min(deadline, progress_deadline):
             self._spin_drain(0.03)
             if stop_on_scan > 0.0 and signed_dist > 0.0 and self.min_front_scan < stop_on_scan:
                 self.stop_base()
@@ -371,15 +388,21 @@ class ManipulationManager(Node):
                 return False
             cx = self.odom.pose.pose.position.x
             cy = self.odom.pose.pose.position.y
-            if math.hypot(cx - sx, cy - sy) >= target:
+            progress = direction * ((cx - sx) * math.cos(yaw) + (cy - sy) * math.sin(yaw))
+            if progress > last_progress + 0.01:
+                last_progress = progress
+                progress_deadline = time.monotonic() + 2.0
+            remaining = target - progress
+            if remaining <= 0.008:
                 self.stop_base()
                 return True
             cmd = TwistStamped()
             cmd.header.stamp = self.get_clock().now().to_msg()
             cmd.header.frame_id = 'base_footprint'
-            cmd.twist.linear.x = vel_x
+            cmd.twist.linear.x = direction * min(abs(speed), max(0.04, 2.0 * remaining))
             self.cmd_pub.publish(cmd)
         self.stop_base()
+        self.get_logger().warn(f'Odometry drive stopped before reaching {signed_dist:.3f} m')
         return False
 
     def _rotate_odom(self, delta_yaw: float, tol: float = 0.06, timeout_s: float = 8.0) -> bool:
@@ -435,16 +458,18 @@ class ManipulationManager(Node):
         return 0.5 * (min(front_ys) + max(front_ys))
 
     def center_on_station_lidar(self) -> bool:
-        """Square up to the station front face and sidestep to its lateral midpoint."""
-        self.align_perpendicular_to_station_lidar()
+        """Square up and move toward the measured station midpoint."""
+        if not self.align_perpendicular_to_station_lidar():
+            return False
         for _ in range(10):
             self._spin_drain(0.03)
             yc = self.get_station_center_y()
             if yc is not None:
                 self.get_logger().info(f'Station front-face midpoint y={yc:.3f} m')
-                if abs(yc) > 0.07:
-                    self.center_laterally_on_box(yc)
-                return True
+                if abs(yc) <= 0.07:
+                    return True
+                # Leave room to square up before final docking.
+                return self.center_laterally_on_box(yc, forward=self.min_front_scan - 0.22)
         return False
 
     def align_perpendicular_to_station_lidar(self, tol: float = 0.05, timeout_s: float = 10.0) -> bool:
@@ -468,19 +493,34 @@ class ManipulationManager(Node):
         self.stop_base()
         return False
 
-    def center_laterally_on_box(self, by: float) -> bool:
-        """Execute a closed-loop lateral sidestep so the robot faces the cargo box head-on."""
+    def center_laterally_on_box(self, by: float, forward: float = 0.0) -> bool:
+        """Center on the target, using approach distance for a shallow diagonal when available."""
         if abs(by) <= 0.06:
             return True
         self.get_logger().info(f'Lateral centering for offset by={by:.3f} m...')
+        if 0.10 <= forward <= 0.60:
+            turn = math.atan2(by, forward)
+            if abs(turn) <= 0.55:
+                distance = math.hypot(forward, by)
+                # Gazebo ran around 0.45 sim seconds per wall second during
+                # docking. Budget for that rate and for slowing near the goal.
+                timeout = max(8.0, distance / (0.12 * 0.45) + 3.0)
+                self.get_logger().info(f'Using diagonal approach: forward={forward:.3f} m, turn={turn:.3f} rad')
+                return (
+                    self._rotate_odom(turn, tol=0.03)
+                    and self._drive_odom(distance, timeout_s=timeout, stop_on_scan=0.13)
+                    and self.align_perpendicular_to_station_lidar()
+                )
         if self.min_front_scan < 0.32:
-            self._drive_odom(-0.20)
+            if not self._drive_odom(-0.20):
+                return False
         turn = math.copysign(math.pi / 2.0, by)
-        self._rotate_odom(turn)
-        self._drive_odom(abs(by))
-        self._rotate_odom(-turn)
-        self.align_perpendicular_to_station_lidar()
-        return True
+        return (
+            self._rotate_odom(turn)
+            and self._drive_odom(abs(by))
+            and self._rotate_odom(-turn)
+            and self.align_perpendicular_to_station_lidar()
+        )
 
     def align_to_station_lidar(self, target_lidar_dist=0.17, tol=0.025, timeout_s=30.0) -> bool:
         """Center on and approach the nearby drop-off station (<1.25 m) using 2D LiDAR."""

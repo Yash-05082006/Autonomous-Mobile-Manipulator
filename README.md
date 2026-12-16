@@ -1,91 +1,209 @@
 # Autonomous Mobile Manipulator Using ROS 2
 
-End-term robotics project (`STET302` - IoT & Robotics, CO4) at Vijaybhoomi School of Science and Technology: design and simulation of a custom 4-wheel mobile manipulator that autonomously navigates an indoor warehouse, detects a turquoise teal industrial cargo box, picks it up, transports it to a drop-off station, places it, and returns home.
+A custom mobile robot that retrieves a cargo box in a simulated indoor warehouse and delivers it without continuous manual control. The robot navigates around shelving, locates and grasps the box using onboard sensors, places it on a designated station, and returns to Home.
 
-## Main Functionalities
+Developed for IoT & Robotics (STET302, CO4) at Vijaybhoomi School of Science and Technology. The complete mission was manually verified in Gazebo. The approved final demonstration took **2 min 23 s**, saving **3 min 47 s (61.35%)** compared with the original implementation.
 
-- **Autonomous Warehouse Navigation**: Nav2 path planning and obstacle avoidance around shelving using a SLAM Toolbox occupancy map, AMCL localization, and `collision_monitor` `PolygonStop` safety protection.
-- **RGB-D Object Detection & Fine Alignment**: OpenCV HSV teal segmentation and 3D depth estimation (`base_footprint` frame), paired with LiDAR perpendicular/lateral station centering and stationary settle-verified positioning.
-- **Physical Pick, Carry, and Place**: MoveIt 2 4-DOF arm planning with synchronized dual-finger gripper control and real Gazebo contact physics (`mu = 1.5` fingers, `1.2` cargo box).
-- **Unified Mission State Machine**: Finite state machine (`robot_mission`) coordinating `INITIALIZE` through `MISSION_COMPLETE` and `SAFE_FAIL`.
+## Achieved Requirements
+
+| Requirement | Implementation |
+|---|---|
+| Indoor navigation and obstacle avoidance | Nav2 plans around warehouse shelving using a saved SLAM Toolbox map, AMCL localization, LiDAR costmaps, and collision monitoring during transit. |
+| Sensor based target detection and approach | OpenCV identifies the teal cargo box. Matched RGB and depth images provide its 3D position, and RGB-D, LiDAR, and wheel odometry guide the final approach. |
+| Physical pickup and transport | MoveIt 2 plans motions for the four joint arm and synchronized parallel gripper. Gazebo contact and friction hold the cargo during transport. |
+| Placement and return | The robot aligns to the drop-off station, releases the box, confirms placement with RGB-D, and navigates back to Home. |
+| Custom robot and required sensors | The Xacro model defines a custom chassis and mounts, four driven wheels, four revolute arm joints, a two-finger gripper, 2D LiDAR, an RGB-D camera, and an IMU. |
+
+MoveIt models the carried box in its planning scene for collision checking. The box stays a physical Gazebo object throughout the mission. See the [original project requirements](docs/PROJECT_REQUIREMENTS.md).
+
+## Robot and Warehouse
+
+The four-wheel differential drive chassis measures 0.42 × 0.32 × 0.12 m. The arm has waist yaw, shoulder pitch, elbow pitch, and wrist pitch, with a parallel gripper at the end. The camera is mounted off the arm centerline to clear the arm's sweep. The front LiDAR provides a 240° scan.
+
+The 8 × 6 m warehouse has two shelving obstacles and two stations with 0.35 m surfaces. In Gazebo world coordinates, Home is at `(-2.5, 0.0)` m, Pickup at `(2.5, 1.5)` m, and Drop-off at `(2.5, -1.5)` m. The teal cargo box is 0.08 × 0.05 × 0.05 m. These station locations define the environment and navigation goals. The pickup pose comes from live RGB-D data.
+
+![Warehouse layout showing Home, shelving, and the two stations](docs/diagrams/warehouse_layout.svg)
+
+[Robot and cargo box concepts](docs/ROBOT_DESIGN.md) · [Robot diagram](docs/diagrams/robot_concept.svg) · [Cargo box diagram](docs/diagrams/cargo_box_concept.svg)
 
 ## Technology Stack
 
-- **OS & Middleware**: Ubuntu 24.04.5 LTS (`noble`) on WSL2, ROS 2 Jazzy
-- **Simulation**: Gazebo Harmonic (`8.15.0`) via `ros_gz_sim` and `ros_gz_bridge`
-- **Navigation & Mapping**: Nav2, SLAM Toolbox, AMCL, `collision_monitor`
-- **Manipulation & Control**: MoveIt 2 (`OMPL`, `KDLKinematicsPlugin`), `ros2_control`, `gz_ros2_control`
-- **Perception & Mission**: Python (`rclpy`, OpenCV, `cv_bridge`, `nav2_simple_commander`, `tf2_ros`)
-- **Visualization**: RViz2
+| Layer | Tools |
+|---|---|
+| Platform and simulation | Ubuntu 24.04, ROS 2 Jazzy, Gazebo Harmonic, `ros_gz_sim`, `ros_gz_bridge` |
+| Description and control | URDF/Xacro, `ros2_control`, `gz_ros2_control` |
+| Navigation | Nav2, AMCL, SLAM Toolbox, Nav2 Collision Monitor |
+| Manipulation | MoveIt 2, OMPL, KDL, joint trajectory controllers |
+| Perception and orchestration | Python, `rclpy`, OpenCV, NumPy, `cv_bridge`, TF2 |
+| Visualization | Gazebo GUI and optional RViz2 |
 
-## Project Structure
+## System Architecture
 
-```text
-Robotics/
-├── docs/
-│   ├── diagrams/                  # Conceptual SVG diagrams
-│   ├── PROJECT_REQUIREMENTS.md    # Mandatory course requirements
-│   ├── ROBOT_DESIGN.md            # Mechanical, cargo box, and warehouse specs
-│   ├── SYSTEM_ARCHITECTURE.md     # Packages, TF tree, interfaces, and mission
-│   ├── DEVELOPMENT_ROADMAP.md     # Phase-by-phase plan
-│   └── DEVELOPMENT_PROGRESS.md    # Verified progress log
-├── ros2_ws/
-│   └── src/
-│       ├── robot_description/     # Modular Xacro/URDF robot and sensor model
-│       ├── robot_simulation/      # Warehouse SDF, cargo box model, Gazebo launch/bridge
-│       ├── robot_control/         # ros2_control diff_drive, arm, and gripper YAML
-│       ├── robot_navigation/      # SLAM Toolbox, saved map, AMCL, and Nav2 config
-│       ├── robot_moveit_config/   # SRDF, OMPL, KDL kinematics, station scene node
-│       ├── robot_perception/      # OpenCV HSV box detector and ManipulationManager
-│       ├── robot_mission/         # Autonomous mission FSM node and parameters
-│       └── robot_bringup/         # Unified autonomous simulation bringup launch
-├── .gitignore
-└── README.md
+```mermaid
+flowchart LR
+    GZ["Gazebo Harmonic: warehouse, robot, sensors"]
+    Bridge["ROS bridge: clock, scan, RGB-D, IMU"]
+    Model["Xacro and robot_state_publisher"]
+    Map["Saved SLAM Toolbox map"]
+    Nav["Nav2 and AMCL"]
+    Guard["Velocity smoother and Collision Monitor"]
+    Vision["RGB-D cargo detector"]
+    Mission["Mission coordinator"]
+    MoveIt["MoveIt 2"]
+    Control["ros2_control: base, arm, gripper"]
+    GZ --> Bridge
+    GZ <--> Control
+    Control -->|"Joint states"| Model
+    Model -->|"TF"| Nav
+    Model -->|"TF"| Vision
+    Map --> Nav
+    Bridge --> Nav
+    Bridge --> Vision
+    Bridge -->|"Sensor readiness"| Mission
+    Vision -->|"Detected box pose"| Mission
+    Mission -->|"Navigation goals"| Nav
+    Nav --> Guard -->|"Transit velocity"| Control
+    Control -->|"Wheel odometry"| Nav
+    Control -->|"Odometry and joint feedback"| Mission
+    Bridge -->|"LiDAR for docking"| Mission
+    Mission -->|"Close docking velocity"| Control
+    Mission -->|"Arm and gripper goals"| MoveIt
+    MoveIt -->|"Joint trajectories"| Control
 ```
 
-## Prerequisites and Build Instructions
+Nav2 handles transit between stations. The mission coordinator takes over at close range for LiDAR and RGB-D docking. The collision monitor is restored before Nav2 transit resumes. See [System Architecture](docs/SYSTEM_ARCHITECTURE.md) for ROS interfaces and coordinate frames.
 
-Requires ROS 2 Jazzy Desktop, Gazebo Harmonic (`ros_gz`), `ros2_control`, `gz_ros2_control`, Nav2, SLAM Toolbox, MoveIt 2, and OpenCV/NumPy (`ros-jazzy-*` Ubuntu 24.04 packages).
+## Autonomous Mission
+
+```mermaid
+flowchart TD
+    Start["Initialize sensors, controllers, Nav2 and MoveIt"] --> Pickup["Navigate to pickup around shelving"]
+    Pickup --> Detect["Detect the box and refine the base position"]
+    Detect --> Pick["Grasp, lift, verify the grip and fold the arm"]
+    Pick --> Carry["Back clear and navigate to drop-off"]
+    Carry --> Align["Center and align with LiDAR"]
+    Align --> Place["Place and release the box, fold the arm and back away"]
+    Place --> Verify["Confirm placement with a fresh RGB-D view"]
+    Verify --> Home["Navigate to Home and stop"]
+    Home --> Done["Mission complete"]
+    Detect -. "Unrecoverable fault or exhausted retries" .-> Fail["Stop the base and report failure"]
+    Carry -. "Unrecoverable fault or exhausted retries" .-> Fail
+    Verify -. "Placement cannot be confirmed" .-> Fail
+```
+
+## Repository Layout
+
+```text
+.
+├── README.md
+├── docs/
+│   ├── diagrams/
+│   ├── PROJECT_REQUIREMENTS.md
+│   ├── ROBOT_DESIGN.md
+│   ├── SYSTEM_ARCHITECTURE.md
+│   ├── DEVELOPMENT_ROADMAP.md
+│   └── DEVELOPMENT_PROGRESS.md
+└── ros2_ws/
+    └── src/
+        ├── robot_bringup/
+        ├── robot_control/
+        ├── robot_description/
+        ├── robot_mission/
+        ├── robot_moveit_config/
+        ├── robot_navigation/
+        ├── robot_perception/
+        └── robot_simulation/
+```
+
+| ROS 2 package | Responsibility |
+|---|---|
+| `robot_bringup` | Launches Gazebo, navigation, MoveIt, perception, and the autonomous mission. |
+| `robot_control` | Configures and starts the wheel, arm, gripper, and joint state controllers. |
+| `robot_description` | Defines custom robot geometry, inertia, joints, sensors, and simulated control interfaces. |
+| `robot_mission` | Coordinates navigation, detection, preparation for grasping, pickup, transport, placement, verification, and return. |
+| `robot_moveit_config` | Defines planning groups, kinematics, joint limits, controller interfaces, and station collision geometry. |
+| `robot_navigation` | Provides SLAM Toolbox settings, the warehouse map, Nav2 and AMCL configuration, and station approach goals. |
+| `robot_perception` | Detects the cargo box and provides fine positioning and manipulation routines. |
+| `robot_simulation` | Defines the warehouse and cargo models, Gazebo launch, and ROS bridge configuration. |
+
+## Completed Development Phases
+
+| Phase | Completed work |
+|---|---|
+| 0A | Audited the Ubuntu, WSL2, and ROS 2 environment. |
+| 0B | Installed simulation, navigation, control, planning, and build dependencies. |
+| 0C | Checked ROS communication, Gazebo, RViz2, the bridge, and build tools. |
+| 1 | Defined requirements, architecture, and warehouse layout. |
+| 2 | Designed the chassis, mounts, arm, gripper, and wheel geometry. |
+| 3 | Assembled the modular Xacro model and inspected the robot in RViz2. |
+| 4 | Built the Gazebo warehouse, stations, and cargo model. |
+| 5 | Integrated and verified base, arm, and gripper control. |
+| 6 | Integrated and checked LiDAR, RGB-D, and IMU topics. |
+| 7 | Created the warehouse map and verified Nav2 navigation and obstacle avoidance. |
+| 8 | Integrated MoveIt planning and trajectory execution. |
+| 9 | Verified RGB-D detection, fine alignment, and physical grasping. |
+| 10 | Connected all subsystems into the autonomous mission. |
+| 11 | Verified the complete workflow, collision monitor behavior, and performance. |
+
+The [development roadmap](docs/DEVELOPMENT_ROADMAP.md) and [progress log](docs/DEVELOPMENT_PROGRESS.md) preserve the phase records and benchmark details.
+
+## Challenges and Solutions
+
+| Challenge | Root cause and implemented solution |
+|---|---|
+| Gripper mimic error | The Gazebo DART and simulated control configuration did not support the original mimic joint. A two-joint trajectory controller now commands both fingers together. |
+| Camera mast mounting | The centered mast intersected the arm sweep, and its initial base mount sat above the chassis. The camera and mast were moved laterally, and the mast was anchored to the chassis top. |
+| Navigation recoveries | The early pickup approach sat close to the station's inflated costmap and could trigger the progress checker. Revised staging poses leave room for sensor-guided docking. Nav2 still recovers from transient costmap or planning failures. |
+| Fine alignment delays | Sequential turns and corrections took time, and coasting could invalidate an alignment measurement. The robot uses a clearance-checked diagonal when feasible, slows near its odometry target, and confirms alignment after stopping. |
+| Sensor callback delays and stale detections | The detector could combine RGB with a depth image from a different instant. It now pairs images by acquisition timestamp, skips depth conversion when there is no qualifying contour, and retains the sensor timestamp for fresh-frame checks. Mission readiness uses detector status in place of duplicate image subscriptions. |
+| Velocity command routing | A broad remap sent navigation velocities to the wheel controller before filtering and fed docking commands back through the smoother. Separate topics now route Nav2 commands through smoothing and collision monitoring before the wheel controller. |
+| Gazebo rendering bottleneck | The WSL2 software renderer slowed elapsed time even when simulation time changed little. The optimized launch uses Mesa D3D12 for the full-size GUI and keeps the sensor renderer on llvmpipe. Physics and sensor settings are retained. |
+
+## Performance and Verification
+
+| Manual milestone | Elapsed time |
+|---|---:|
+| Original implementation | 6 min 10 s |
+| First major optimization | 3 min 6 s |
+| **Final approved manual baseline** | **2 min 23 s** |
+| **Time saved against the original** | **3 min 47 s (61.35%)** |
+
+**Manual verification.** The final demonstration completed indoor obstacle avoidance, sensor-based detection and approach, physical pickup and transport, placement, and return to Home. The 2 min 23 s result is the approved observation for that demonstration. Elapsed time varies by host, rendering load, and navigation recoveries.
+
+**Automated observation runs.** Two separate, instrumented full-size GUI runs finished in **168.4 s** and **169.1 s** from launch. Gazebo pose samples showed the robot passing north of Shelf A, carrying the box, leaving it on the drop-off station, and stopping within **7.7 cm** and **10.2 cm** of Home respectively. The [progress log](docs/DEVELOPMENT_PROGRESS.md#final-gui-performance-refinement) records those runs separately from the manual results.
+
+**Operating limits.** HSV detection targets a teal box under the simulated warehouse lighting and assumes no competing teal objects at pickup. The four joint arm uses position-only kinematics and depends on accurate base alignment for the grasp. Close docking uses station geometry and live sensors. The accelerated GUI profile requires WSLg with Mesa D3D12 support. The project was verified in simulation.
+
+## Installation and Build
+
+Use Ubuntu 24.04 with [ROS 2 Jazzy Desktop](https://docs.ros.org/en/jazzy/Installation/Ubuntu-Install-Debs.html) and access to a graphical display. On WSL2, use WSLg for the Gazebo window. The ROS Jazzy Gazebo packages provide the Harmonic integration.
 
 ```bash
+sudo apt update
+sudo apt install git python3-colcon-common-extensions python3-opencv python3-numpy python3-yaml \
+  ros-jazzy-ros-gz ros-jazzy-ros2-control ros-jazzy-ros2-controllers ros-jazzy-gz-ros2-control \
+  ros-jazzy-navigation2 ros-jazzy-nav2-bringup ros-jazzy-slam-toolbox ros-jazzy-moveit \
+  ros-jazzy-cv-bridge ros-jazzy-xacro ros-jazzy-joint-state-publisher-gui
+
+git clone https://github.com/Yash-05082006/Autonomous-Mobile-Manipulator.git
+cd Autonomous-Mobile-Manipulator/ros2_ws
 source /opt/ros/jazzy/setup.bash
-cd /home/yash06/Robotics/ros2_ws
 colcon build --parallel-workers 2
 source install/setup.bash
 ```
 
-## Autonomous Simulation Launch
+## Run the Autonomous Mission
 
-Launch the complete autonomous mission with the Gazebo GUI in a single terminal:
+From the sourced workspace on a WSLg host with Mesa D3D12 acceleration:
 
 ```bash
-source /opt/ros/jazzy/setup.bash
-source /home/yash06/Robotics/ros2_ws/install/setup.bash
+ros2 launch robot_bringup autonomous_mission.launch.py wsl_gpu_gui:=true
+```
+
+On systems using the standard Gazebo renderer:
+
+```bash
 ros2 launch robot_bringup autonomous_mission.launch.py
 ```
 
-Optional launch arguments:
-- `use_rviz:=true`: also open RViz2 with the Nav2 display.
-- `start_mission:=false`: bring up simulation, Nav2, MoveIt 2, and perception without running the mission FSM.
-
-## Autonomous Mission Workflow
-
-`INITIALIZE` -> `NAVIGATE_TO_PICKUP` -> `DETECT_OBJECT` -> `FINE_ALIGNMENT` -> `PICK_OBJECT` -> `VERIFY_GRASP` -> `TRANSPORT_POSE_CARRY` -> `NAVIGATE_TO_DROPOFF` -> `DROPOFF_ALIGNMENT` -> `PLACE_OBJECT` -> `VERIFY_PLACEMENT` -> `TRANSPORT_POSE_RETURN` -> `RETURN_HOME` -> `MISSION_COMPLETE` (or `SAFE_FAIL` on exhausted retries).
-
-## Expected Demonstration Results
-
-- Robot starts at Home `(-2.5, 0.0) m`, avoids Shelf A, and parks in front of Pickup Station.
-- Robot centers on the teal cargo box, grasps it physically (`opening ~ 0.050 m`), and backs clear via odometry.
-- Robot transports the box to Drop-off Station, centers via 2D LiDAR, releases the box on the `0.35 m` station top (`z ~ 0.39 m`), verifies placement via RGB-D, and returns to Home `(-2.5, 0.0) m`.
-- Verified headless end-to-end duration: `3m41s` (`task-1250`).
-- Verified Gazebo GUI end-to-end duration (optimized pickup): `6m10s` active mission (`201.15 s` sim time, `55.08 s` wall / `30.18 s` sim pickup phase, `task-1352`).
-
-## Known Limitations
-
-- **WSL2 CPU Graphics & Execution Time**: Software/integrated rendering in WSL2 runs Gazebo below real time (`~0.50-0.58x` RTF with GUI), resulting in a `~6m10s` complete GUI mission due to Nav2 progress-checker retries (`NAVIGATE_TO_PICKUP`) and close-range alignment/centering steps. A separate performance optimization target of `<= 3 min` under GUI conditions is **Pending** (to be addressed separately using Codex).
-- **4-DOF Arm Orientation**: The arm supports yaw + planar reach (`position_only_ik: true`), requiring centered base alignment (`FINE_ALIGNMENT`) so parallel gripper fingers straddle the box's `0.05 m` short side cleanly.
-- **Color-Based Perception**: HSV thresholding targets the turquoise teal cargo box under the simulated warehouse lighting and assumes no other teal objects on the pickup station.
-
-## Current Status
-
-- **Phases 0 to 11**: Completed (all functional requirements and manual Gazebo GUI verification passed; `<= 3 min` GUI performance optimization target is Pending).
+Add `use_rviz:=true` to open the Nav2 visualization, or `start_mission:=false` to start the stack for inspection without starting the mission.

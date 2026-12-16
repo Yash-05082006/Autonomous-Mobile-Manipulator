@@ -188,3 +188,59 @@
 | Remaining bottlenecks & future target | Under WSL2 CPU-based GUI rendering (`~0.50-0.58x` RTF), full GUI mission takes `~6m10s` due to Nav2 `NAVIGATE_TO_PICKUP` progress-checker retries (`174 s` wall), lateral centering/drop-off alignment steps, and 1 close-range `scan=inf` fine-align retry. Target for separate Codex optimization: `<= 3 min` (`180 s`) complete GUI mission without compromising accuracy, reliability, or collision safety (Status: **Pending**) |
 | Status | Completed |
 | Next step | Optional separate performance optimization using Codex to achieve the `<= 3 min` GUI mission target |
+
+## GUI mission performance follow-up
+
+The original launch on Ubuntu 24.04 WSL2 took 63.6 s wall time (41.1 s simulation time) to reach the pickup approach after initialization. Nav2 reported a progress failure, cleared the local costmap and resumed. Pickup station alignment, detection and fine positioning then took 38.4 s wall time (25.2 s simulation time). The detector reported a 0.285 m lateral offset and fine positioning took five passes. This run stopped after placement verification failed, 228.8 s after launch.
+
+A second run of the original code, using the OGRE GUI renderer and four llvmpipe threads, completed in 240.6 s wall time (136.4 s simulation time). The topic trace showed that the broad `cmd_vel` remap put navigation and direct docking commands on the wheel controller topic before smoothing. It also fed direct docking commands back through the smoother. Gazebo pose samples confirmed that both station approaches needed lateral correction.
+
+The follow-up separates the navigation command topics, moves the two staging poses out of the close station approach area and uses synchronized RGB-D measurements throughout pickup. The base slows before its odometry target and the detector's acquisition timestamp is used to reject images captured before the base settles. Where LiDAR clearance permits, the robot corrects longitudinal and lateral offsets in one diagonal approach. Startup checks validate odometry, sensors, lifecycle states and the map transform while skipping duplicate lifecycle waits.
+
+In a standard GUI run, pickup navigation took 31.2 s wall time (15.8 s simulation time) with no progress failure. Station alignment, detection and fine positioning took another 18.9 s wall time (9.5 s simulation time), with one diagonal approach and a final observed box offset within the existing 0.025 m tolerance. The mission completed in 230.4 s wall time (107.7 s simulation time). Gazebo pose samples showed the robot crossing north of Shelf A, the box held at 0.646 m during transit, the box resting on the drop-off station at `(2.329, -1.482, 0.375) m`, and the robot stopping 0.079 m from the Home spawn position.
+
+A subsequent GUI run at 75% window scale reached drop-off but stopped during a 0.57 m diagonal approach while odometry still showed forward progress. The original 8 s elapsed timeout was too short at the measured simulation rate. Diagonal drives now use a distance-based deadline and stop sooner if odometry shows no progress for 2 s.
+
+With the corrected timeout, OGRE for the GUI only, `LP_NUM_THREADS=4` and `QT_SCALE_FACTOR=0.75`, the mission completed in 186.9 s from launch, 178.6 s from mission initialization and 107.9 s on the Gazebo clock. The box stayed at about 0.658 m during the loaded navigation leg and came to rest on the drop-off station at `(2.339, -1.554, 0.390) m`. The robot stopped 0.099 m from the Home spawn. This run missed the 180 s launch-to-completion target by 6.9 s.
+
+A standard GUI repeat exposed another placement verification miss despite the box resting on the station at `(2.312, -1.492, 0.390) m`. Placement verification now uses a pose captured after the base stops and can turn the camera slightly for a second view when the first view misses. It still requires RGB-D confirmation before the return leg. The first complete run with this change used OGRE for the GUI, `LP_NUM_THREADS=4` and `QT_SCALE_FACTOR=0.5`. It completed in 194.6 s wall time (114.7 s simulation time), including a 0.57 m diagonal at drop-off. The box stayed at 0.661–0.662 m during the loaded navigation leg, settled at `(2.320, -1.504, 0.390) m`, and the robot stopped 0.097 m from Home.
+
+The repeat with the same code and GUI settings completed in **177.6 s from launch** (168.8 s from mission initialization and 105.9 s simulation time). Gazebo showed the cargo resting at `(2.374, -1.510, 0.375) m` and the robot stopped 0.074 m from Home. Both final runs bypassed Shelf A to the north, lifted and carried the cargo physically, and confirmed placement from the first stationary RGB-D view. The alternate verification view did not trigger in either completed run.
+
+Times below are wall seconds / simulation seconds. The complete baseline used the original code and OGRE for the GUI with four llvmpipe threads. The optimized result uses the compact GUI profile in the README. Startup includes launch and initialization, and the total ends at mission completion.
+
+| Stage | Complete baseline | Fastest final run |
+|---|---:|---:|
+| Startup | 30.1 / 17.1 | 18.2 / 8.6 |
+| Navigate to pickup | 30.6 / 18.9 | 22.8 / 14.8 |
+| Pickup alignment and detection | 31.5 / 19.5 | 11.8 / 7.4 |
+| Grasp and lift | 12.5 / 6.9 | 10.8 / 6.8 |
+| Fold arm and clear pickup station | 9.7 / 5.1 | 9.9 / 5.5 |
+| Navigate to drop-off | 30.4 / 15.1 | 27.4 / 15.0 |
+| Drop-off alignment, placement and verification | 51.7 / 27.2 | 33.4 / 20.5 |
+| Return Home | 44.1 / 26.5 | 43.3 / 27.2 |
+| **Total** | **240.6 / 136.4** | **177.6 / 105.9** |
+
+The compact GUI profile met 180 s in one of the two final runs. Software rendering limited the two final runs to approximately 0.59–0.60× real time across the full launch. Loaded navigation varied from 27.4 s to 42.3 s wall time, including its Nav2 recoveries. The 180 s target has not been demonstrated consistently.
+
+## Final GUI performance refinement
+
+The latest saved manual GUI log ran for 200.0 s from mission-node initialization and advanced the Gazebo clock to 104.6 s. The fastest previous recorded run took 168.8 s from the same milestone and advanced the clock to 105.9 s. This timing boundary differs from the manually reported 3m06s. Loaded navigation in the manual log took 34.7 s, including three plan failures near map position `(4.0, 1.3)`, versus 27.4 s in the fastest saved run. A fresh compact software baseline completed in 167.5 s from launch (102.1 s simulation time). Its live global costmap briefly marked the drop-off approach as inscribed before the costs cleared. Nav2 recovered without altering the obstacle layers or safety checks.
+
+On this WSLg host the default GLX renderer was llvmpipe, while Mesa D3D12 detected the Intel Iris Xe GPU. Applying D3D12 to the entire Gazebo process pair slowed the simulation during pickup, so that trial was stopped. The opt-in `wsl_gpu_gui:=true` launch runs the full-size Gazebo window with D3D12 and OGRE, and keeps the existing OGRE2 sensor renderer on llvmpipe. Process mappings confirmed that only the GUI loaded D3D12. The split-rendering experiment completed in 171.8 s from launch (110.1 s simulation time).
+
+One launch-flag trial stopped when MoveIt rejected the gripper's starting position at its travel bound during placement. The release request now retries once after fresh feedback when MoveIt rejects the start state before motion. It still uses the same MoveIt planning and bounds checks, and returns failure if the retry is rejected. An isolated check covered retry success, a second rejection, and the absence of retries after a controller failure.
+
+Both serial verification runs used the final code and the full-size GUI with `wsl_gpu_gui:=true`.
+
+| Run | Launch to completion | Mission-node elapsed | Gazebo time at completion | Load transit | Home distance from spawn |
+|---|---:|---:|---:|---:|---:|
+| 1 | 168.4 s | 161.1 s | 106.9 s | 26.5 s | 0.077 m |
+| 2 | 169.1 s | 161.4 s | 108.5 s | 24.5 s | 0.102 m |
+
+Gazebo pose samples showed both runs bypassing Shelf A, carrying the cargo above the floor and leaving it on the drop-off station at `(2.362, -1.508, 0.375) m` and `(2.305, -1.514, 0.390) m`, respectively. The gripper opening after lift was 0.0499 m in both runs. Each run recovered from two transient global planner failures and confirmed placement on its first camera view. Neither run needed the release retry. The full-size D3D12 profile averaged about 0.64× real time over these launches and completed both under 180 s on the tested host.
+
+
+## Approved Final Manual Verification
+
+The final manual demonstration completed the autonomous pickup, transport, placement, and return to Home in **2 min 23 s**. The preceding manual optimization milestone was **3 min 6 s**. Compared with the original **6 min 10 s**, the approved demonstration saved **3 min 47 s**, a **61.35%** reduction. This is the approved manual baseline. The instrumented runs above retain their original timing boundaries and results.

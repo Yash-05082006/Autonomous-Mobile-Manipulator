@@ -26,7 +26,7 @@ class BoxDetectorNode(Node):
         self.declare_parameter('target_frame', 'base_footprint')
 
         self.bridge = CvBridge()
-        self.latest_rgb = None
+        self.pending_rgb = None
         self.latest_depth = None
         self.cam_info = None
 
@@ -46,22 +46,28 @@ class BoxDetectorNode(Node):
 
     def _depth_cb(self, msg: Image):
         self.latest_depth = msg
+        self._process_pair()
 
     def _rgb_cb(self, msg: Image):
-        self.latest_rgb = msg
-        self._process()
+        self.pending_rgb = msg
+        self._process_pair()
 
     def _publish_status(self, detected: bool):
         b = Bool()
         b.data = detected
         self.det_pub.publish(b)
 
-    def _process(self):
-        if self.latest_rgb is None or self.latest_depth is None or self.cam_info is None:
+    def _process_pair(self):
+        rgb, depth_msg = self.pending_rgb, self.latest_depth
+        if rgb is None or depth_msg is None or self.cam_info is None:
             return
+        # RGB and depth come from the same Gazebo RGB-D sensor. A previous
+        # frame's depth can put the contour on the station instead of the box.
+        if rgb.header.stamp != depth_msg.header.stamp:
+            return
+        self.pending_rgb = None
 
-        bgr = self.bridge.imgmsg_to_cv2(self.latest_rgb, desired_encoding='bgr8')
-        depth = self.bridge.imgmsg_to_cv2(self.latest_depth, desired_encoding='passthrough')
+        bgr = self.bridge.imgmsg_to_cv2(rgb, desired_encoding='bgr8')
 
         hsv = cv2.cvtColor(bgr, cv2.COLOR_BGR2HSV)
         lower = np.array(self.get_parameter('hsv_lower').value, dtype=np.uint8)
@@ -86,6 +92,7 @@ class BoxDetectorNode(Node):
         v = m['m01'] / m['m00']
 
         # Sample median valid depth inside the contour mask to reject edge noise
+        depth = self.bridge.imgmsg_to_cv2(depth_msg, desired_encoding='passthrough')
         contour_mask = np.zeros(mask.shape, dtype=np.uint8)
         cv2.drawContours(contour_mask, [best], -1, 255, thickness=-1)
         depths = depth[contour_mask > 0]
@@ -109,7 +116,7 @@ class BoxDetectorNode(Node):
         y_cam = (v - cy) * z_cam / fy
 
         cam_pose = PoseStamped()
-        cam_pose.header = self.latest_rgb.header
+        cam_pose.header = rgb.header
         cam_pose.pose.position.x = x_cam
         cam_pose.pose.position.y = y_cam
         cam_pose.pose.position.z = z_cam
@@ -121,9 +128,9 @@ class BoxDetectorNode(Node):
                 target_frame,
                 cam_pose.header.frame_id,
                 rclpy.time.Time(),
-                timeout=rclpy.duration.Duration(seconds=0.2),
             )
             base_pose = do_transform_pose_stamped(cam_pose, tf)
+            base_pose.header.stamp = rgb.header.stamp
             self.pose_pub.publish(base_pose)
             self._publish_status(True)
         except Exception as exc:

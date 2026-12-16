@@ -5,10 +5,16 @@ from launch import LaunchDescription
 from launch.actions import (
     AppendEnvironmentVariable,
     DeclareLaunchArgument,
+    ExecuteProcess,
+    GroupAction,
     IncludeLaunchDescription,
     RegisterEventHandler,
+    SetEnvironmentVariable,
+    SetLaunchConfiguration,
+    Shutdown,
     TimerAction,
 )
+from launch.conditions import IfCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
@@ -28,6 +34,7 @@ def generate_launch_description():
     xacro_file = os.path.join(pkg_desc, 'urdf', 'robot.urdf.xacro')
 
     gz_args = LaunchConfiguration('gz_args')
+    wsl_gpu_gui = IfCondition(LaunchConfiguration('wsl_gpu_gui'))
 
     declare_gz_args = DeclareLaunchArgument(
         'gz_args',
@@ -107,8 +114,26 @@ def generate_launch_description():
 
     return LaunchDescription([
         declare_gz_args,
+        DeclareLaunchArgument(
+            'wsl_gpu_gui',
+            default_value='false',
+            description='Use WSLg D3D12 for the Gazebo window and software rendering for sensors',
+        ),
         set_gz_resource,
-        gz_sim,
+        GroupAction(actions=[
+            SetLaunchConfiguration('gz_args', ['-s ', gz_args], condition=wsl_gpu_gui),
+            SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', condition=wsl_gpu_gui),
+            SetEnvironmentVariable('LP_NUM_THREADS', '4', condition=wsl_gpu_gui),
+            gz_sim,
+            ExecuteProcess(
+                cmd=['gz', 'sim', '-g', '--render-engine-gui', 'ogre'],
+                additional_env={'GALLIUM_DRIVER': 'd3d12'},
+                name='gazebo_gui',
+                output='screen',
+                on_exit=Shutdown(reason='Gazebo GUI exited'),
+                condition=wsl_gpu_gui,
+            ),
+        ]),
         robot_state_publisher,
         ros_gz_bridge,
         spawn_robot,

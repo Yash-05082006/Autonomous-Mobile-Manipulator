@@ -39,16 +39,24 @@ def generate_launch_description():
             default_value='true',
             description='Automatically start autonomous mission node',
         ),
+        DeclareLaunchArgument(
+            'wsl_gpu_gui',
+            default_value='false',
+            description='Accelerate only the Gazebo window on WSLg using Mesa D3D12',
+        ),
 
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(
                 os.path.join(pkg_sim, 'launch', 'simulation.launch.py')
             ),
-            launch_arguments={'gz_args': gz_args}.items(),
+            launch_arguments={
+                'gz_args': gz_args,
+                'wsl_gpu_gui': LaunchConfiguration('wsl_gpu_gui'),
+            }.items(),
         ),
 
         TimerAction(
-            period=10.0,
+            period=3.0,
             actions=[
                 IncludeLaunchDescription(
                     PythonLaunchDescriptionSource(
@@ -71,7 +79,7 @@ def generate_launch_description():
         ),
 
         TimerAction(
-            period=16.0,
+            period=5.0,
             actions=[
                 Node(
                     package='robot_mission',

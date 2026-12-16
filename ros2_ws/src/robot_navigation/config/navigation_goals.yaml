@@ -1,7 +1,9 @@
 # Validated navigation goals in the SLAM map frame.
 # Map origin (0.0, 0.0, 0.0) corresponds to robot Home spawn (-2.5, 0.0, 0.0) in Gazebo.
 # Station size: 0.60 x 0.60 m -> front edge at x_map = 5.0 - 0.30 = 4.70 m.
-# Robot front bumper: +0.21 m; parking distance: 0.16 m -> x_approach = 4.70 - 0.16 - 0.21 = 4.33 m.
+# Stage outside the station's inflated costmap. The saved SLAM map places
+# both approaches south of the observed station faces, so stage north of the
+# nominal centerline. Docking still uses the live LiDAR and RGB-D observations.
 
 navigation_goals:
   home:
@@ -12,14 +14,14 @@ navigation_goals:
 
   pickup_approach:
     frame_id: "map"
-    x: 4.18
-    y: 1.50
+    x: 3.95
+    y: 1.75
     yaw: 0.0
 
   dropoff_approach:
     frame_id: "map"
-    x: 4.18
-    y: -1.50
+    x: 3.95
+    y: -1.25
     yaw: 0.0
 
 transport_arm_pose:

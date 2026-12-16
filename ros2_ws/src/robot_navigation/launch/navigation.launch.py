@@ -28,8 +28,9 @@ def generate_launch_description():
         DeclareLaunchArgument('use_sim_time', default_value='true'),
         DeclareLaunchArgument('use_rviz', default_value='false'),
 
-        SetRemap(src='cmd_vel', dst='/diff_drive_controller/cmd_vel'),
-        SetRemap(src='/cmd_vel', dst='/diff_drive_controller/cmd_vel'),
+        # Jazzy bringup redirects the controller and recovery commands itself.
+        # Route its separate charging dock output through the same safety chain.
+        SetRemap(src='docking_server:cmd_vel', dst='cmd_vel_nav'),
 
         IncludeLaunchDescription(
             PythonLaunchDescriptionSource(

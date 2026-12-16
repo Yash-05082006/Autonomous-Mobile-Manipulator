@@ -68,60 +68,44 @@ flowchart TD
 | `/clock` | `rosgraph_msgs/msg/Clock` | `ros_gz_bridge` | All nodes (`use_sim_time: true`) | Synchronized simulation time |
 | `/joint_states` | `sensor_msgs/msg/JointState` | `joint_state_broadcaster` | `robot_state_publisher`, `move_group` | Arm, wheel, and gripper state |
 | `/tf`, `/tf_static` | `tf2_msgs/msg/TFMessage` | `robot_state_publisher`, Nav2, `diff_drive` | Nav2, MoveIt 2, Perception, RViz2 | Coordinate transforms |
-| `/diff_drive_controller/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Nav2 `controller_server` (`enable_stamped_cmd_vel: true`) | `diff_drive_controller` | Mobile base velocity commands |
-| `/diff_drive_controller/odom` | `nav_msgs/msg/Odometry` | `diff_drive_controller` | Nav2 | Wheel odometry |
-| `/scan` | `sensor_msgs/msg/LaserScan` | `ros_gz_bridge` | SLAM Toolbox, AMCL, Nav2 costmaps | 2D LiDAR obstacle & map data |
-| `/camera/image_raw`, `/camera/depth/image_raw`, `/camera/camera_info` | `sensor_msgs/msg/Image`, `CameraInfo` | `ros_gz_bridge` / `ros_gz_image` | `robot_perception` | RGB-D target box detection |
-| `/imu/data` | `sensor_msgs/msg/Imu` | `imu_sensor_broadcaster` | Diagnostics / EKF (if needed) | Base orientation & angular rate |
+| `/cmd_vel_nav` → `/cmd_vel_smoothed` → `/diff_drive_controller/cmd_vel` | `geometry_msgs/msg/TwistStamped` | Nav2 controller and recovery behaviors, velocity smoother, collision monitor | Each next stage, then the wheel controller | Mobile base velocity during Nav2 transit. The station approach controller uses the wheel controller input during close docking. |
+| `/diff_drive_controller/odom` | `nav_msgs/msg/Odometry` | `diff_drive_controller` | Nav2, mission coordinator | Wheel odometry |
+| `/scan` | `sensor_msgs/msg/LaserScan` | `ros_gz_bridge` | SLAM Toolbox, AMCL, Nav2 costmaps, collision monitor, docking controller | Obstacle detection, mapping, and docking |
+| `/camera/image_raw`, `/camera/depth/image_raw`, `/camera/camera_info` | `sensor_msgs/msg/Image`, `CameraInfo` | `ros_gz_bridge` | `robot_perception` | RGB-D target box detection |
+| `/imu/data` | `sensor_msgs/msg/Imu` | `ros_gz_bridge` | Mission readiness and diagnostics | Base orientation and angular rate |
 | `/navigate_to_pose` | `nav2_msgs/action/NavigateToPose` | `bt_navigator` | `robot_mission` | Autonomous navigation goals |
 | `/detected_box_pose` | `geometry_msgs/msg/PoseStamped` | `robot_perception` | `robot_mission` | 3D target pose in `base_footprint` |
 | `/collision_monitor/toggle` | `nav2_msgs/srv/Toggle` | `collision_monitor` | `robot_mission` | Disable `PolygonStop` only during close station docking |
 | `/arm_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller` | MoveIt 2 `move_group` | 4-DOF arm trajectory execution |
-| `/gripper_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller/JointTrajectoryController` | MoveIt 2 (`FollowJointTrajectory`) / `robot_mission` | Synchronized dual-finger parallel gripper (`0.0` to `0.04 m` per finger) |
+| `/gripper_controller/follow_joint_trajectory` | `control_msgs/action/FollowJointTrajectory` | `joint_trajectory_controller/JointTrajectoryController` | MoveIt 2 `move_group` | Synchronized dual-finger parallel gripper (`0.0` to `0.04 m` per finger) |
 
 ## 5. Navigation, Perception, and Manipulation Strategy
 
 - **Navigation**: Offline SLAM Toolbox map in Phase 7, then `nav2_map_server` + `nav2_amcl` + Nav2 using polygonal footprint `0.48 x 0.46 m` (`[[0.24, 0.23], [0.24, -0.23], [-0.24, -0.23], [-0.24, 0.23]]`, circumscribed radius `0.332 m`) and `collision_monitor` `PolygonStop` (`[[0.31, 0.23], [0.31, -0.23], [-0.23, -0.23], [-0.23, 0.23]]`, toggled off only during close station docking).
-- **Perception**: OpenCV HSV segmentation tuned on simulated RGB images (no ML/OCR), largest-contour centroid, depth lookup from 1:1 aligned depth image (`camera_depth_optical_frame`, `+Z` forward, `+X` right, `+Y` down) + `camera_info`, transformed to `base_footprint` via `tf2_ros`.
+- **Perception**: OpenCV HSV segmentation finds the largest qualifying teal contour. The detector pairs RGB and depth by acquisition timestamp and estimates position from the contour centroid, median depth and camera intrinsics. It publishes the estimate in `base_footprint` with the camera acquisition timestamp so fine positioning can use frames captured after the base has stopped.
 - **Manipulation & Grasp Verification**: MoveIt 2 `arm` group (4-DOF IK) + `joint_trajectory_controller/JointTrajectoryController` (`control_msgs/action/FollowJointTrajectory` on `/gripper_controller/follow_joint_trajectory`, commanding both `gripper_left_finger_joint` and `gripper_right_finger_joint` symmetrically from `0.0` to `0.04 m`, `0.0` to `0.08 m` total opening). Mobile base remains stopped during manipulation. Real Gazebo friction (`mu = 1.5` fingers, `1.2` box) holds the box; grasp verification confirms finger stall around `0.045..0.056 m` total opening after lifting before attaching in MoveIt planning scene.
 
 ## 6. Autonomous Mission Flowchart
 
 ```mermaid
 flowchart TD
-    S0([Initialize]) --> S1[Navigate to Pickup Area]
-    S1 -->|Arrived| S2[Stop Base & Detect Teal Box]
-    S1 -->|Nav Fail, retry <= 2| S1
-    S1 -->|Retries Exhausted| FAIL([SAFE_FAIL: Stop Base & Abort])
-
-    S2 -->|Found| S3[Approach Target]
-    S2 -->|Not Found, retry <= 2| S2
-    S2 -->|Retries Exhausted| FAIL
-
-    S3 -->|Aligned| S4[Stop Base & Plan/Execute Grasp]
-    S3 -->|Approach Fail, retry <= 2| S2
-    S3 -->|Retries Exhausted| FAIL
-
-    S4 -->|Closed & Lifted| S5{Verify Pickup}
-    S4 -->|Plan/Grasp Fail, retry <= 2| S2
-    S4 -->|Retries Exhausted| FAIL
-
-    S5 -->|Box Held| S6[Move Arm to Transport Pose]
-    S5 -->|Empty / Slipped, retry <= 2| S2
-    S5 -->|Retries Exhausted| FAIL
-
-    S6 --> S7[Navigate to Drop-off Station]
-    S7 -->|Dropped Box| FAIL
-    S7 -->|Nav Fail, retry <= 2| S7
-    S7 -->|Retries Exhausted| FAIL
-    S7 -->|Arrived| S8[Stop Base & Place/Release Box]
-
-    S8 -->|Place Fail, retry <= 2| S8
-    S8 -->|Retries Exhausted| FAIL
-    S8 -->|Released| S9[Move Arm to Transport Pose]
-
-    S9 --> S10[Return to Home Pose]
-    S10 -->|Nav Fail, retry <= 2| S10
-    S10 -->|Retries Exhausted| FAIL
-    S10 -->|Arrived Home| S11([Mission Completed])
+    Init["Initialize and fold the arm"] --> NavPick["Navigate to pickup"]
+    NavPick --> Detect["Align to station and detect cargo"]
+    Detect --> Fine["Fine alignment and reachability check"]
+    Fine --> Pick["Grasp, lift and verify cargo"]
+    Pick -->|Retry unsuccessful grasp if budget remains| Detect
+    Pick --> Carry["Fold arm and back away"]
+    Carry --> NavDrop["Navigate to drop-off with cargo monitoring"]
+    NavDrop --> Dock["Align at drop-off"]
+    Dock --> Place["Place and release cargo"]
+    Place --> Clear["Retreat, fold arm and back away"]
+    Clear --> Verify["Verify placement with RGB-D"]
+    Verify --> Home["Navigate to Home"]
+    Home --> Done["Stop and report completion"]
+    Fine -. "Alignment retries exhausted" .-> Fail["Stop and report failure"]
+    NavDrop -. "Cargo lost or navigation fails" .-> Fail
+    Place -. "Placement fails" .-> Fail
+    Verify -. "Placement cannot be confirmed" .-> Fail
 ```
+
+Navigation and detection have bounded retries. At release, a MoveIt invalid start-state response permits one retry using fresh joint feedback. Placement verification can use a second camera view when the first does not confirm the box. Unrecoverable errors stop the base and abort the mission.

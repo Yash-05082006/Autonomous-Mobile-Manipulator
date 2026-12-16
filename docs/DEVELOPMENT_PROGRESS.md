@@ -29,3 +29,19 @@
 | Issues and resolutions | None |
 | Status | Completed |
 | Next step | Proceed to Phase 2 (Robot Mechanical Design) |
+
+---
+
+## Phase 2: Robot Mechanical Design
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 2: Robot Mechanical Design |
+| Objective | Implement reusable, dimensionally consistent Xacro mechanical component definitions in `robot_description` |
+| Implementation | Created `robot_description` package with single-source-of-truth dimensions, inertial macros, industrial materials, and modular base, 4-wheel, 4-DOF arm, 2-finger gripper, and sensor Xacro macros |
+| Engineering decisions | Offset RGB-D camera laterally to `y = 0.08 m` (`(0.12, 0.08, 0.42) m`) to clear the `upper_arm_link` forward pitch sweep while keeping `z = 0.42 m` and `-12 deg` pitch |
+| Files created or updated | `ros2_ws/src/robot_description/{CMakeLists.txt,package.xml,urdf/mechanical_dimensions.xacro,urdf/components/{base,arm,gripper,sensor}_geometry.xacro}`, `docs/{ROBOT_DESIGN.md,DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}` |
+| Verification | `colcon build --packages-select robot_description` succeeded (`2.27s`); temporary Xacro expansion passed `check_urdf`; verified 17 inertial links (`9.27 kg` total, all inertias > 0) and wrist target distance `0.272 m <= 0.420 m` |
+| Issues and resolutions | Camera mast at `y = 0.0` intersected `upper_arm_link` forward pitch; resolved by offsetting camera/mast to `y = 0.08 m` |
+| Status | Completed |
+| Next step | Proceed to Phase 3 (URDF/Xacro Robot Description assembly and RViz2 preview) |

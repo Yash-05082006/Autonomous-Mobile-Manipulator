@@ -13,7 +13,7 @@ Each phase must be verified before starting the next phase.
 | Phase 0B | Missing Dependency Installation | Install Gazebo Harmonic, Nav2, MoveIt 2, `ros2_control`, `colcon`, `rosdep` | Completed |
 | Phase 0C | Functional Environment Testing | Verify ROS 2, `gz sim`, RViz2, OpenGL, `ros_gz_bridge`, `colcon` | Completed |
 | Phase 1 | Project Planning and System Architecture | Finalize specs, visual concept, layout, architecture, docs, Git setup | Completed |
-| Phase 2 | Robot Mechanical Design | Finalize CAD/dimensions, inertia calculations, joint limits | Pending |
+| Phase 2 | Robot Mechanical Design | Finalize CAD/dimensions, inertia calculations, joint limits | Completed |
 | Phase 3 | URDF/Xacro Robot Description | Build modular Xacro files and verify in RViz2 | Pending |
 | Phase 4 | Gazebo Simulation Environment | Create warehouse world, cargo box model, and `ros_gz` spawn | Pending |
 | Phase 5 | Robot Movement and Controllers | Configure `ros2_control` and `gz_ros2_control` for base, arm, gripper | Pending |

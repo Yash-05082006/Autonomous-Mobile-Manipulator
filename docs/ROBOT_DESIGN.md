@@ -16,7 +16,7 @@
 | **Joint 4 (`wrist_pitch_joint`)** | Axis / Limits / Link | `Y` / `[-1.92, +1.92] rad` / `0.10 m` | Keeps gripper horizontal during pick and place |
 | **Parallel Gripper** | Finger Stroke / Opening | `0.0` to `0.04 m` per finger (`0.08 m` max) | `0.03 m` clearance over the `0.05 m` cargo box width |
 | **2D LiDAR** | Position | `(0.16, 0.0, 0.19) m` | Front-top of chassis for unobstructed `240 deg` forward scan |
-| **RGB-D Camera** | Position / Pitch | `(0.12, 0.0, 0.42) m` / `-12 deg` | Elevated above `0.35 m` station top to view cargo box clearly |
+| **RGB-D Camera** | Position / Pitch | `(0.12, 0.08, 0.42) m` / `-12 deg` | Elevated above `0.35 m` station; `y = 0.08 m` clears arm pitch sweep |
 | **IMU** | Position | `(0.0, 0.0, 0.10) m` | Centered inside chassis for angular velocity and orientation |
 
 ## 2. Preliminary Feasibility Checks
@@ -28,7 +28,7 @@
   - Relative to shoulder (`x = +0.08 m, z = 0.34 m`), box center is `(dx = 0.37 m, dz = +0.035 m)`. With horizontal `0.10 m` wrist/TCP, wrist `J4` target is `(0.27 m, +0.035 m)` (`0.272 m` distance vs. `0.42 m` upper+forearm reach, `0.148 m` margin).
   - Pre-grasp (`dz = +0.105 m`, `0.278 m`), lift (`dz = +0.115 m`, `0.281 m`), and drop-off placement are all within joint limits without singularity.
 - **Navigation Footprint**: Physical outer boundary is `0.42 x 0.40 m` (wheels at `y = ±0.20 m`; folded arm and carried box remain inside). With `0.03 m` safety margin, Nav2 polygonal footprint is `[[0.24, 0.23], [0.24, -0.23], [-0.24, -0.23], [-0.24, 0.23]]` (`0.48 x 0.46 m`, circumscribed radius `0.332 m`), leaving `0.686 m` turning clearance in the `1.35 m` central aisle.
-- **RGB-D Camera FoV Check**: Mounted at `(0.12, 0.0, 0.42) m` with `-12 deg` pitch (`HFOV = 60 deg`, `VFOV = 45 deg`, range `0.20` to `5.0 m`). At `1.0 m` detection distance, vertical FoV spans `z = 0.0` to `0.605 m`; at `0.33 m` parked distance, optical axis hits `z = 0.350 m` and upper ray reaches `0.481 m`, keeping the `0.35` to `0.40 m` box fully visible.
+- **RGB-D Camera FoV Check**: Mounted at `(0.12, 0.08, 0.42) m` with `-12 deg` pitch (`HFOV = 60 deg`, `VFOV = 45 deg`, range `0.20` to `5.0 m`). At `1.0 m` detection distance, vertical FoV spans `z = 0.0` to `0.605 m`; at `0.33 m` parked distance, optical axis hits `z = 0.350 m` and upper ray reaches `0.481 m`, keeping the `0.35` to `0.40 m` box fully visible while `y = 0.08 m` clears the `0.045 m` wide arm pitch plane.
 - **Gripper Compatibility & Stability**: `0.08 m` max opening provides `0.015 m` clearance per side on the `0.05 m` box; `~9.0 kg` total mass shifts CoM by `< 0.003 m` when holding the `0.05 kg` box.
 - **Transport Pose**: Arm folds over chassis (`J2 = -0.6 rad`, `J3 = +1.4 rad`) to keep CoM centered and avoid blocking the camera or LiDAR.
 

@@ -1,0 +1,100 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Two-Finger Parallel Gripper (0.08 m max opening) -->
+  <xacro:macro name="gripper_component" params="parent_link:=wrist_link">
+
+    <!-- Gripper Base Body -->
+    <link name="gripper_base_link">
+      <visual>
+        <origin xyz="0 0 ${gripper_base_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${gripper_base_height} ${gripper_base_width} ${gripper_base_length}"/>
+        </geometry>
+        <material name="dark_charcoal"/>
+      </visual>
+      <collision>
+        <origin xyz="0 0 ${gripper_base_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${gripper_base_height} ${gripper_base_width} ${gripper_base_length}"/>
+        </geometry>
+      </collision>
+      <xacro:box_inertia m="${gripper_base_mass}" x="${gripper_base_height}" y="${gripper_base_width}" z="${gripper_base_length}">
+        <origin xyz="0 0 ${gripper_base_length / 2.0}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="gripper_base_joint" type="fixed">
+      <parent link="${parent_link}"/>
+      <child link="gripper_base_link"/>
+      <origin xyz="0 0 ${wrist_length}" rpy="0 0 0"/>
+    </joint>
+
+    <!-- Left Finger (Actuated Joint: 0.0 closed to 0.04 m open) -->
+    <link name="gripper_left_finger_link">
+      <visual>
+        <origin xyz="0 ${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${finger_width} ${finger_thickness} ${finger_length}"/>
+        </geometry>
+        <material name="dark_charcoal"/>
+      </visual>
+      <collision>
+        <origin xyz="0 ${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${finger_width} ${finger_thickness} ${finger_length}"/>
+        </geometry>
+      </collision>
+      <xacro:box_inertia m="${finger_mass}" x="${finger_width}" y="${finger_thickness}" z="${finger_length}">
+        <origin xyz="0 ${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="gripper_left_finger_joint" type="prismatic">
+      <parent link="gripper_base_link"/>
+      <child link="gripper_left_finger_link"/>
+      <origin xyz="0 0 ${gripper_base_length}" rpy="0 0 0"/>
+      <axis xyz="0 1 0"/>
+      <limit lower="0.0" upper="${finger_stroke}" effort="20.0" velocity="0.2"/>
+    </joint>
+
+    <!-- Right Finger (Mimic Joint: mirrors left finger symmetrically) -->
+    <link name="gripper_right_finger_link">
+      <visual>
+        <origin xyz="0 -${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${finger_width} ${finger_thickness} ${finger_length}"/>
+        </geometry>
+        <material name="dark_charcoal"/>
+      </visual>
+      <collision>
+        <origin xyz="0 -${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+        <geometry>
+          <box size="${finger_width} ${finger_thickness} ${finger_length}"/>
+        </geometry>
+      </collision>
+      <xacro:box_inertia m="${finger_mass}" x="${finger_width}" y="${finger_thickness}" z="${finger_length}">
+        <origin xyz="0 -${finger_thickness / 2.0} ${finger_length / 2.0}" rpy="0 0 0"/>
+      </xacro:box_inertia>
+    </link>
+
+    <joint name="gripper_right_finger_joint" type="prismatic">
+      <parent link="gripper_base_link"/>
+      <child link="gripper_right_finger_link"/>
+      <origin xyz="0 0 ${gripper_base_length}" rpy="0 0 0"/>
+      <axis xyz="0 -1 0"/>
+      <limit lower="0.0" upper="${finger_stroke}" effort="20.0" velocity="0.2"/>
+      <mimic joint="gripper_left_finger_joint" multiplier="1.0" offset="0.0"/>
+    </joint>
+
+    <!-- End-Effector Tool Center Point (TCP) at finger pad center -->
+    <link name="ee_link"/>
+    <joint name="ee_joint" type="fixed">
+      <parent link="gripper_base_link"/>
+      <child link="ee_link"/>
+      <origin xyz="0 0 ${gripper_base_length + finger_length / 2.0}" rpy="0 0 0"/>
+    </joint>
+
+  </xacro:macro>
+
+</robot>

@@ -157,3 +157,19 @@
 | Issues and resolutions | (1) Earlier isolated test scripts used `set_pose` before/after pick (causing apparent teleportation and dropping the un-teleported box) and open-loop driving under `< 1.0x` RTF (missing the Drop-off Station); (2) symmetric off-center grasp (`[0.0293, 0.0206]`) was rejected by per-finger bounds despite holding the box. Fixed by adding `align_to_station_lidar()`, validating total finger opening (`0.045..0.056 m`), and verifying full continuous IMU+odom transit to Drop-off without teleportation |
 | Status | Completed |
 | Next step | Proceed to Phase 10 (Complete Autonomous Workflow Integration and full end-to-end visual verification) |
+
+---
+
+## Phase 10: Complete Autonomous Workflow Integration
+
+| Particular | Details |
+|---|---|
+| Phase | Phase 10: Complete Autonomous Workflow Integration |
+| Objective | Integrate navigation, perception, fine alignment, manipulation, and return home into one continuous autonomous mission in Gazebo |
+| Implementation | Created `robot_mission` (`mission_node.py`, `mission_params.yaml`) implementing the state machine (`INITIALIZE`, `NAVIGATE_TO_PICKUP`, `DETECT_OBJECT`, `FINE_ALIGNMENT`, `PICK_OBJECT`, `VERIFY_GRASP`, `TRANSPORT_POSE_CARRY`, `NAVIGATE_TO_DROPOFF`, `DROPOFF_ALIGNMENT`, `PLACE_OBJECT`, `VERIFY_PLACEMENT`, `TRANSPORT_POSE_RETURN`, `RETURN_HOME`, `MISSION_COMPLETE`, `SAFE_FAIL`) and `robot_bringup` (`autonomous_mission.launch.py`) |
+| Engineering decisions | Reused `ManipulationManager` and Nav2 `BasicNavigator`; added LiDAR front-face perpendicular/lateral station centering (`align_perpendicular_to_station_lidar`, `center_on_station_lidar`), closed-loop odometry lateral centering (`center_laterally_on_box`), stationary settle-and-reverify in `fine_align_to_box()`, and closed-loop odometry station clearance (`backup_by_odom`) so Nav2 transitions cleanly without costmap inflation stalls |
+| Files created or updated | `ros2_ws/src/robot_mission/{package.xml,setup.py,setup.cfg,resource/robot_mission,config/mission_params.yaml,robot_mission/{__init__.py,mission_node.py}}`, `ros2_ws/src/robot_bringup/{package.xml,CMakeLists.txt,launch/autonomous_mission.launch.py}`, `ros2_ws/src/robot_perception/robot_perception/manipulation_manager.py`, `ros2_ws/src/robot_navigation/config/{nav2_params.yaml,navigation_goals.yaml}`, `ros2_ws/src/robot_control/config/controllers.yaml`, `docs/{DEVELOPMENT_ROADMAP.md,DEVELOPMENT_PROGRESS.md}`, `README.md` |
+| Verification | Full continuous headless Gazebo end-to-end mission (`ros2 launch robot_bringup autonomous_mission.launch.py`) completed in `4m24s` from Home `(-2.5, 0.0)` with zero resets/teleportation: navigated to Pickup, aligned `(0.445, 0.023, 0.386) m`, grasped box (`opening=0.0499 m`), navigated to Drop-off in `20.5 s`, centered on Drop-off (`front_dist=0.166 m`), placed and verified box via RGB-D at `(0.736, -0.007, 0.394) m`, and returned Home (`[-2.616, -0.036, 0.000]`); final `cargo_box` pose verified in Gazebo on Drop-off Station at `[2.320, -1.553, 0.390]` |
+| Issues and resolutions | Resolved `collision_monitor` `PolygonStop` interference during close station docking, skid-steer DWB stalling/`cmd_vel_timeout` timestamp drops, diagonal grasp clipping from SLAM lateral offset, and ~7.5 cm deceleration overshoot in `fine_align_to_box()` via stationary re-verification (`0.8 s` settle) |
+| Status | Completed |
+| Next step | Proceed to Phase 11 (Final manual simulation verification, collision monitor safety verification, metrics, and final project report) |

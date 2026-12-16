@@ -1,10 +1,10 @@
 amcl:
   ros__parameters:
     use_sim_time: true
-    alpha1: 0.2
-    alpha2: 0.2
-    alpha3: 0.2
-    alpha4: 0.2
+    alpha1: 0.35
+    alpha2: 0.35
+    alpha3: 0.25
+    alpha4: 0.25
     base_frame_id: "base_footprint"
     beam_skip_distance: 0.5
     beam_skip_error_threshold: 0.9
@@ -16,9 +16,9 @@ amcl:
     laser_max_range: 10.0
     laser_min_range: 0.12
     laser_model_type: "likelihood_field"
-    max_beams: 60
-    max_particles: 1500
-    min_particles: 400
+    max_beams: 90
+    max_particles: 2000
+    min_particles: 500
     odom_frame_id: "odom"
     pf_err: 0.05
     pf_z: 0.99
@@ -30,8 +30,8 @@ amcl:
     sigma_hit: 0.2
     tf_broadcast: true
     transform_tolerance: 1.0
-    update_min_a: 0.15
-    update_min_d: 0.15
+    update_min_a: 0.08
+    update_min_d: 0.08
     z_hit: 0.5
     z_max: 0.05
     z_rand: 0.5
@@ -77,14 +77,14 @@ controller_server:
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.3
-      movement_time_allowance: 15.0
+      required_movement_radius: 0.20
+      movement_time_allowance: 12.0
 
     general_goal_checker:
       stateful: True
       plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.10
-      yaw_goal_tolerance: 0.15
+      xy_goal_tolerance: 0.12
+      yaw_goal_tolerance: 0.18
 
     FollowPath:
       plugin: "dwb_core::DWBLocalPlanner"
@@ -110,7 +110,7 @@ controller_server:
       linear_granularity: 0.05
       angular_granularity: 0.025
       transform_tolerance: 0.3
-      xy_goal_tolerance: 0.08
+      xy_goal_tolerance: 0.12
       trans_stopped_velocity: 0.05
       short_circuit_trajectory_evaluation: True
       stateful: True
@@ -123,7 +123,7 @@ controller_server:
       PathDist.scale: 32.0
       GoalDist.scale: 24.0
       RotateToGoal.scale: 32.0
-      RotateToGoal.slowing_factor: 5.0
+      RotateToGoal.slowing_factor: 2.0
       RotateToGoal.lookahead_time: -1.0
 
 local_costmap:
@@ -248,7 +248,7 @@ behavior_server:
     transform_tolerance: 0.2
     simulate_ahead_time: 2.0
     max_rotational_vel: 0.8
-    min_rotational_vel: 0.3
+    min_rotational_vel: 0.35
     rotational_acc_lim: 1.5
 
 velocity_smoother:
@@ -287,7 +287,7 @@ collision_monitor:
       action_type: "stop"
       min_points: 4
       visualize: False
-      enabled: True
+      enabled: False
     observation_sources: ["scan"]
     scan:
       type: "scan"

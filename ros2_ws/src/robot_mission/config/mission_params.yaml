@@ -1,0 +1,9 @@
+/**:
+  ros__parameters:
+    use_sim_time: true
+    max_retries: 2
+    nav_timeout_s: 360.0
+    detect_timeout_s: 6.0
+    init_timeout_s: 90.0
+    auto_start: true
+

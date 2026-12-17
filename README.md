@@ -91,6 +91,25 @@ flowchart TD
     Verify -. "Placement cannot be confirmed" .-> Fail
 ```
 
+## Simulation Demonstration
+
+The screenshots below show the mission stages in chronological order.
+
+<table>
+  <tr>
+    <td align="center"><strong>Initial Home Position</strong><br>The robot initializes at its designated home position.<br><img src="docs/screenshots/01-home-position.png" width="400" alt="Robot at its designated home position in the warehouse"></td>
+    <td align="center"><strong>Object Detection and Pickup</strong><br>The robot detects, aligns with and grasps the cargo box.<br><img src="docs/screenshots/02-object-pickup.png" width="400" alt="Robot arm grasping the cargo box at pickup"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Cargo Transportation</strong><br>The robot transports the cargo box towards the drop-off station.<br><img src="docs/screenshots/03-cargo-transport.png" width="400" alt="Robot transporting the cargo box through the warehouse"></td>
+    <td align="center"><strong>Object Placement</strong><br>The robot places the cargo box at the designated drop-off station.<br><img src="docs/screenshots/04-object-placement.png" width="400" alt="Robot placing the cargo box on the drop-off station"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Return Navigation</strong><br>The robot navigates back towards Home while avoiding obstacles.<br><img src="docs/screenshots/05-return-navigation.png" width="400" alt="Robot navigating around warehouse obstacles toward Home"></td>
+    <td align="center"><strong>Mission Completion</strong><br>The robot successfully returns to its home position.<br><img src="docs/screenshots/06-mission-complete.png" width="400" alt="Robot returned to its home position after completing the mission"></td>
+  </tr>
+</table>
+
 ## Repository Layout
 
 ```text

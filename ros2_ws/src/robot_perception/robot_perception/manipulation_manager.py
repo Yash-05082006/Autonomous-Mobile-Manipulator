@@ -102,9 +102,9 @@ class ManipulationManager(Node):
 
     def stop_base(self):
         msg = TwistStamped()
-        msg.header.stamp = self.get_clock().now().to_msg()
         msg.header.frame_id = 'base_footprint'
         for _ in range(4):
+            msg.header.stamp = self.get_clock().now().to_msg()
             self.cmd_pub.publish(msg)
             self._spin_drain(0.04)
 

@@ -1,4 +1,5 @@
 import os
+import shlex
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -8,18 +9,29 @@ from launch.actions import (
     ExecuteProcess,
     GroupAction,
     IncludeLaunchDescription,
+    OpaqueFunction,
     RegisterEventHandler,
     SetEnvironmentVariable,
-    SetLaunchConfiguration,
     Shutdown,
     TimerAction,
 )
-from launch.conditions import IfCondition
+from launch.conditions import IfCondition, UnlessCondition
 from launch.event_handlers import OnProcessExit
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import Command, LaunchConfiguration
 from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
+
+
+def launch_wsl_server(context):
+    # Launch owns the server process directly so Ctrl-C cannot leave a world running.
+    args = shlex.split(LaunchConfiguration('gz_args').perform(context))
+    return [ExecuteProcess(
+        cmd=['gz', 'sim', '-s', *args, '--force-version', '8'],
+        name='gazebo_server',
+        output='screen',
+        on_exit=Shutdown(reason='Gazebo server exited'),
+    )]
 
 
 def generate_launch_description():
@@ -52,6 +64,7 @@ def generate_launch_description():
             os.path.join(pkg_ros_gz, 'launch', 'gz_sim.launch.py')
         ),
         launch_arguments={'gz_args': gz_args}.items(),
+        condition=UnlessCondition(LaunchConfiguration('wsl_gpu_gui')),
     )
 
     robot_description = ParameterValue(
@@ -121,10 +134,10 @@ def generate_launch_description():
         ),
         set_gz_resource,
         GroupAction(actions=[
-            SetLaunchConfiguration('gz_args', ['-s ', gz_args], condition=wsl_gpu_gui),
             SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', condition=wsl_gpu_gui),
             SetEnvironmentVariable('LP_NUM_THREADS', '4', condition=wsl_gpu_gui),
             gz_sim,
+            OpaqueFunction(function=launch_wsl_server, condition=wsl_gpu_gui),
             ExecuteProcess(
                 cmd=['gz', 'sim', '-g', '--render-engine-gui', 'ogre'],
                 additional_env={'GALLIUM_DRIVER': 'd3d12'},

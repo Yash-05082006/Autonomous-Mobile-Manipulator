@@ -162,6 +162,15 @@ class AutonomousMissionCoordinator:
             self.log(f'Navigation to {goal_key} ended with {res.name} (attempt {attempt})')
         return False
 
+    def _wait_for_ready(self, is_ready, timeout_sec: float) -> bool:
+        deadline = time.monotonic() + timeout_sec
+        while rclpy.ok() and not is_ready():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            rclpy.spin_once(self.mgr, timeout_sec=min(remaining, 0.1))
+        return rclpy.ok()
+
     def _initialize(self) -> bool:
         self.log('Checking system readiness...')
         deadline = time.time() + self.init_timeout
@@ -174,7 +183,7 @@ class AutonomousMissionCoordinator:
                 and self.mgr.front_scan_points
                 and self.has_imu
                 and self.mgr.count_publishers('/box_detected') > 0
-                and self.mgr.count_publishers('/clock') > 0
+                and self.mgr.get_clock().now().nanoseconds > 0
             )
             if sensors_ok:
                 break
@@ -182,10 +191,10 @@ class AutonomousMissionCoordinator:
             self.fail('Timed out waiting for sensors, joint_states, or clock')
             return False
 
-        if not self.mgr.move_client.wait_for_server(timeout_sec=20.0):
+        if not self._wait_for_ready(self.mgr.move_client.server_is_ready, 20.0):
             self.fail('MoveIt /move_action unavailable')
             return False
-        if not self.ps_client.wait_for_service(timeout_sec=10.0):
+        if not self._wait_for_ready(self.ps_client.service_is_ready, 10.0):
             self.fail('MoveIt /get_planning_scene unavailable')
             return False
 
@@ -196,7 +205,7 @@ class AutonomousMissionCoordinator:
             cli = self.mgr.create_client(GetState, f'/{name}/get_state')
             active = False
             try:
-                if cli.wait_for_service(timeout_sec=10.0):
+                if self._wait_for_ready(cli.service_is_ready, 10.0):
                     deadline = time.monotonic() + 30.0
                     while time.monotonic() < deadline:
                         future = cli.call_async(GetState.Request())
@@ -220,7 +229,11 @@ class AutonomousMissionCoordinator:
         req.components.components = req.components.WORLD_OBJECT_GEOMETRY
         fut = self.ps_client.call_async(req)
         rclpy.spin_until_future_complete(self.mgr, fut, timeout_sec=10.0)
-        objs = {co.id for co in fut.result().scene.world.collision_objects}
+        result = fut.result()
+        if result is None:
+            self.fail('MoveIt planning scene did not respond')
+            return False
+        objs = {co.id for co in result.scene.world.collision_objects}
         if not {'pickup_station', 'dropoff_station'}.issubset(objs):
             self.mgr.get_logger().warn(f'Planning scene objects: {objs}')
 

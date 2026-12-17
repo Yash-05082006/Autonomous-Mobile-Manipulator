@@ -244,3 +244,15 @@ Gazebo pose samples showed both runs bypassing Shelf A, carrying the cargo above
 ## Approved Final Manual Verification
 
 The final manual demonstration completed the autonomous pickup, transport, placement, and return to Home in **2 min 23 s**. The preceding manual optimization milestone was **3 min 6 s**. Compared with the original **6 min 10 s**, the approved demonstration saved **3 min 47 s**, a **61.35%** reduction. This is the approved manual baseline. The instrumented runs above retain their original timing boundaries and results.
+
+## Startup reliability follow-up
+
+After a WSL restart, a GUI launch opened Gazebo but the mission coordinator exited because it did not observe MoveIt `/move_action` readiness. Nav2 managed nodes were active. The wheel controller also reported old velocity commands exceeding its 1.0 s command timeout.
+
+Review showed startup readiness checks were not servicing the mission node's ROS callbacks while waiting for services and actions. Sensor readiness also checked for a `/clock` publisher rather than observing advancing simulation time. This could leave readiness data stale during startup. The original report's exact transient cause of the unavailable MoveIt action was not independently reproduced in a clean launch, so the correction addresses the confirmed readiness mechanism without claiming a more specific DDS failure. The old wheel-command warnings were secondary: the stop routine reused one timestamp for repeated zero commands, and the controller correctly rejected a stale command under its existing watchdog.
+
+The startup correction uses callback-spinning readiness checks with monotonic deadlines, checks for a nonzero simulation clock, and handles a missing planning-scene response as a bounded startup failure. Repeated stop commands now receive current simulation timestamps. In the `wsl_gpu_gui:=true` profile, ROS launch owns the Gazebo server process directly; this prevents the shell-launched server from remaining alive after launch shutdown and interfering with a subsequent start. Navigation, sensors, robot model, physics, and GPU rendering configuration were not changed.
+
+After the correction, two serial fresh-shell GUI runs completed from launch in **162.3 s** and **174.5 s**. Both started the mission automatically, completed pickup, physical transport, placement, and return to Home, and remained within the 180 s target. The Gazebo server exited with its launch process on shutdown. A subsequent manual verification by the project owner confirmed that the fresh launch and complete autonomous simulation work correctly. No duration was supplied for that manual run, so these instrumented measurements are not presented as manual timings. The project owner's approved **2 min 23 s manual performance baseline** remains unchanged; the startup follow-up does not replace it.
+
+The successful fresh-shell runs establish relaunch behavior in separate terminal environments. A full WSL restart was not repeated as part of this follow-up. The measured durations are host-specific observations, not a guarantee for every launch.

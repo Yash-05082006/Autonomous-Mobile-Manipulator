@@ -178,6 +178,7 @@ The [development roadmap](docs/DEVELOPMENT_ROADMAP.md) and [progress log](docs/D
 | Velocity command routing | A broad remap sent navigation velocities to the wheel controller before filtering and fed docking commands back through the smoother. Separate topics now route Nav2 commands through smoothing and collision monitoring before the wheel controller. |
 | Gazebo rendering bottleneck | The WSL2 software renderer slowed elapsed time even when simulation time changed little. The optimized launch uses Mesa D3D12 for the full-size GUI and keeps the sensor renderer on llvmpipe. Physics and sensor settings are retained. |
 | Startup readiness and shutdown | Startup service checks could wait without servicing ROS callbacks, delaying discovery while simulation time was not advancing. Readiness now spins callbacks against bounded monotonic deadlines and requires a nonzero simulation clock. Repeated base stop commands receive fresh simulation timestamps. In the WSL GPU GUI profile, Gazebo server is launched as a process owned by ROS launch so shutdown also stops the server. |
+| Gazebo Transport discovery on WSL | The Gazebo server initialized the warehouse, but GUI and spawner service discovery could not find it on the WSL network interfaces. The WSL GPU GUI profile now binds Gazebo Transport to loopback and gives each launch a unique partition. Robot spawning has a bounded deadline, and controllers start only after successful creation. |
 
 ## Performance and Verification
 

@@ -1,5 +1,6 @@
 import os
 import shlex
+from uuid import uuid4
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -9,6 +10,7 @@ from launch.actions import (
     ExecuteProcess,
     GroupAction,
     IncludeLaunchDescription,
+    LogInfo,
     OpaqueFunction,
     RegisterEventHandler,
     SetEnvironmentVariable,
@@ -23,6 +25,12 @@ from launch_ros.actions import Node
 from launch_ros.parameter_descriptions import ParameterValue
 
 
+def shutdown_on_gazebo_exit(event, context):
+    if context.is_shutdown:
+        return []
+    return [Shutdown(reason=f'{event.process_name} exited')]
+
+
 def launch_wsl_server(context):
     # Launch owns the server process directly so Ctrl-C cannot leave a world running.
     args = shlex.split(LaunchConfiguration('gz_args').perform(context))
@@ -30,7 +38,7 @@ def launch_wsl_server(context):
         cmd=['gz', 'sim', '-s', *args, '--force-version', '8'],
         name='gazebo_server',
         output='screen',
-        on_exit=Shutdown(reason='Gazebo server exited'),
+        on_exit=shutdown_on_gazebo_exit,
     )]
 
 
@@ -107,9 +115,12 @@ def generate_launch_description():
         ],
     )
 
-    spawn_robot = TimerAction(
-        period=3.0,
-        actions=[spawn_entity],
+    spawn_deadline = TimerAction(
+        period=30.0,
+        actions=[
+            LogInfo(msg='Robot spawn timed out waiting for the Gazebo warehouse.'),
+            Shutdown(reason='Robot spawn timed out'),
+        ],
     )
 
     controllers_launch = IncludeLaunchDescription(
@@ -118,10 +129,21 @@ def generate_launch_description():
         )
     )
 
-    start_controllers = RegisterEventHandler(
+    def on_spawn_exit(event, context):
+        spawn_deadline.cancel()
+        if context.is_shutdown:
+            return []
+        if event.returncode != 0:
+            return [
+                LogInfo(msg=f'Robot spawn failed (exit code {event.returncode}).'),
+                Shutdown(reason='Robot spawn failed'),
+            ]
+        return [controllers_launch]
+
+    handle_spawn_exit = RegisterEventHandler(
         event_handler=OnProcessExit(
             target_action=spawn_entity,
-            on_exit=[controllers_launch],
+            on_exit=on_spawn_exit,
         )
     )
 
@@ -133,6 +155,10 @@ def generate_launch_description():
             description='Use WSLg D3D12 for the Gazebo window and software rendering for sensors',
         ),
         set_gz_resource,
+        # The WSL GUI, server, bridge and spawner all run on this host.
+        # Use loopback for discovery and isolate each launch from stale worlds.
+        SetEnvironmentVariable('GZ_IP', '127.0.0.1', condition=wsl_gpu_gui),
+        SetEnvironmentVariable('GZ_PARTITION', f'warehouse-{uuid4().hex}', condition=wsl_gpu_gui),
         GroupAction(actions=[
             SetEnvironmentVariable('GALLIUM_DRIVER', 'llvmpipe', condition=wsl_gpu_gui),
             SetEnvironmentVariable('LP_NUM_THREADS', '4', condition=wsl_gpu_gui),
@@ -143,12 +169,12 @@ def generate_launch_description():
                 additional_env={'GALLIUM_DRIVER': 'd3d12'},
                 name='gazebo_gui',
                 output='screen',
-                on_exit=Shutdown(reason='Gazebo GUI exited'),
+                on_exit=shutdown_on_gazebo_exit,
                 condition=wsl_gpu_gui,
             ),
         ]),
         robot_state_publisher,
         ros_gz_bridge,
-        spawn_robot,
-        start_controllers,
+        handle_spawn_exit,
+        TimerAction(period=3.0, actions=[spawn_deadline, spawn_entity]),
     ])
